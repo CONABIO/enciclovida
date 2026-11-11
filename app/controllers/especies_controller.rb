@@ -148,12 +148,11 @@ class EspeciesController < ApplicationController
         pdf = "#{ruta}/#{fecha}_#{rand(1000)}.pdf"
         FileUtils.mkpath(ruta, :mode => 0755) unless File.exists?(ruta)
 
-        render :pdf => @especie.nombre_cientifico.parameterize,
-               :object => @photos,
-               #:save_to_file => pdf,
-               #:save_only => true,
-               :wkhtmltopdf => CONFIG.wkhtmltopdf_path,
-               :template => 'especies/show.pdf.erb'
+        render pdf: @especie.nombre_cientifico.parameterize,
+          template: 'especies/show',
+          formats: [:pdf],
+          layout: false,
+          wkhtmltopdf: CONFIG.wkhtmltopdf_path
         #:encoding => 'UTF-8',
         #:user_style_sheet => 'http://colibri.conabio.gob.mx:4000/assets/application.css'
         #:print_media_type => false,

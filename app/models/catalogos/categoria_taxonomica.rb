@@ -18,7 +18,12 @@ class CategoriaTaxonomica < ActiveRecord::Base
   scope :cat_tax_asociadas, ->(nivel2) { select(:id, :nombre_categoria_taxonomica).select("CONCAT(#{attribute_alias(:nivel1)},#{attribute_alias(:nivel2)},#{attribute_alias(:nivel3)},#{attribute_alias(:nivel4)}) AS nivel").where(nivel2: nivel2).order(:nivel1, :nivel2, :nivel3, nivel4: :asc) }
 
   # Todas las categorias
-  CATEGORIAS  = self.all.map{|cat| I18n.transliterate(cat.nombre_categoria_taxonomica).gsub(' ','_').downcase.strip}.uniq
+  #CATEGORIAS  = self.all.map{|cat| I18n.transliterate(cat.nombre_categoria_taxonomica).gsub(' ','_').downcase.strip}.uniq
+  def self.categorias
+    pluck(:NombreCategoriaTaxonomica).map do |nombre|
+      I18n.transliterate(nombre).gsub(' ', '_').downcase.strip
+    end.uniq
+  end
   # Despliego solo estas categorias para la vista basica
   CATEGORIAS_OBLIGATORIAS = %w(Reino phylum división clase orden familia género especie)
   # Para un mejor uso de las infraespecies

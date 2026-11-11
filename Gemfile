@@ -62,7 +62,7 @@ gem 'uglifier'
 gem 'vinted-blurrily', :require => 'blurrily/server.rb'   # Forza a blurrily a usar rails mayor al 4
 gem 'wash_out'
 gem 'whenever', :require => false
-gem 'wicked_pdf'
+gem 'wicked_pdf', '~> 2.8'
 gem 'wkhtmltopdf-binary', '0.12.4'  # Actualizando la version truena (TODO)
 gem 'zip-zip' # Needed by axlsx
 

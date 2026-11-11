@@ -28,7 +28,12 @@ class Lista < ActiveRecord::Base
   COLUMNAS_GEODATOS = %w(x_naturalista_obs x_snib_registros x_geoportal_mapa)
   COLUMNAS_RIESGO_COMERCIO = %w(x_nom x_nom_obs x_iucn x_iucn_obs x_cites x_cites_obs)
   #COLUMNAS_RIESGO_COMERCIO = %w(x_nom x_nom_obs)
-  COLUMNAS_CATEGORIAS = CategoriaTaxonomica::CATEGORIAS.map{|cat| "x_#{cat}"}
+  
+  #COLUMNAS_CATEGORIAS = CategoriaTaxonomica::CATEGORIAS.map{|cat| "x_#{cat}"}
+  def self.columnas_categorias
+    CategoriaTaxonomica.categorias.map { |cat| "x_#{cat}" }
+  end
+
   COLUMNAS_CATEGORIAS_PRINCIPALES = %w(x_reino x_division x_phylum x_clase x_orden x_familia x_genero x_especie)
   COLUMNAS_FOTOS = %w(x_foto_principal x_naturalista_fotos x_bdi_fotos)
   COLUMNAS_DEFAULT = %w(id nombre_cientifico x_nombre_comun_principal x_nombres_comunes x_categoria_taxonomica
@@ -510,24 +515,22 @@ end
         next if taxa_superior
 
         if validacion
-          # Para agregar todas las categorias taxonomicas que pidio, primero se intersectan
-            cats = COLUMNAS_CATEGORIAS & cols
-
-            if cats.any?
-              return if taxon.is_root?  # No hay categorias que completar
-              ids = taxon.path_ids
-
-              Especie.select(:nombre, "#{CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)} AS nombre_categoria_taxonomica").left_joins(:categoria_taxonomica).where(id: ids).each do |ancestro|
-                categoria = 'x_' << ancestro.nombre_categoria_taxonomica.estandariza
-                next unless COLUMNAS_CATEGORIAS.include?(categoria)
-                eval("self.taxon.#{categoria} = ancestro.nombre")  # Asigna el nombre del ancestro si es que coincidio con la categoria
-              end
-            end          
+          # Obtener las categorías una sola vez
+          categorias_permitidas = self.class.columnas_categorias
+          cats = categorias_permitidas & cols
+          if cats.any?
+            return if taxon.is_root?
+            ids = taxon.path_ids
+            Especie.select( :nombre,"#{CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)} AS nombre_categoria_taxonomica").left_joins(:categoria_taxonomica).where(id: ids).each do |ancestro|
+              categoria = "x_#{ancestro.nombre_categoria_taxonomica.estandariza}"
+              next unless categorias_permitidas.include?(categoria)
+              self.taxon.public_send("#{categoria}=", ancestro.nombre)
+            end
+          end
         else
           next if taxon.is_root?
           ancestros = taxon.path_ids
           next if ancestros.empty?  # Es un root
-  
           ancestros.each do |ancestro|
             begin
               x_categoria = 'x_' << ancestros_hash[ancestro][:categoria].estandariza
@@ -538,7 +541,6 @@ end
             end
           end
         end
-        
         self.taxa_superior = true
       else
         next

@@ -13,6 +13,7 @@ x-rails-base: &rails-base
   env_file:
     - .env
   environment: &rails-env
+    DEBUG_MYSQL_CONNECTIONS: "1"
     RAILS_ENV: development
     RACK_ENV: development
     BLURRILY_HOST: blurrily

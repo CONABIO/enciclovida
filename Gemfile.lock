@@ -318,6 +318,7 @@ GEM
       stringio
     optimist (3.2.0)
     orm_adapter (0.5.0)
+    ostruct (0.6.3)
     pg (1.2.2)
     popper_js (1.16.0)
     public_suffix (4.0.3)
@@ -485,7 +486,9 @@ GEM
     websocket-extensions (0.1.5)
     whenever (1.0.0)
       chronic (>= 0.6.3)
-    wicked_pdf (1.1.0)
+    wicked_pdf (2.8.2)
+      activesupport
+      ostruct
     wkhtmltopdf-binary (0.12.4)
     xpath (3.2.0)
       nokogiri (~> 1.8)
@@ -565,7 +568,7 @@ DEPENDENCIES
   wash_out
   web-console (>= 3.3.0)
   whenever
-  wicked_pdf
+  wicked_pdf (~> 2.8)
   wkhtmltopdf-binary (= 0.12.4)
   zip-zip
 

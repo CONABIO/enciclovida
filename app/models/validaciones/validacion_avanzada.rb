@@ -64,7 +64,8 @@ class ValidacionAvanzada < Validacion
   def valida_mas_arriba
     Rails.logger.debug "Valida mas arriba de especie ..."
     # Las interseccion de categorias validas entre el excel y las permitidas
-    categorias = (CategoriaTaxonomica::CATEGORIAS & fila.keys).reverse
+    #categorias = (CategoriaTaxonomica::CATEGORIAS & fila.keys).reverse
+    categorias = (CategoriaTaxonomica.categorias & fila.keys).reverse
     asegurar_categoria = %w(genero familia orden)  # Solo estas categorias se sube a validar
 
     categorias.each do |categoria|

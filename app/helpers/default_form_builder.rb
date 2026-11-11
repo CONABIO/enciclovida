@@ -40,51 +40,72 @@ class DefaultFormBuilder < ActionView::Helpers::FormBuilder
     end
   end
   
-  class INatInstanceTag < ActionView::Helpers::InstanceTag
-    def to_select_tag_with_option_tags(option_tags, options, html_options)
-      html_options = html_options.stringify_keys
-      add_default_name_and_id(html_options)
-      value = value(object)
-      selected_value = options.has_key?(:selected) ? options[:selected] : value
-      disabled_value = options.has_key?(:disabled) ? options[:disabled] : nil
-      content_tag("select", add_options(option_tags, options, selected_value), html_options)
-    end
-  end
+
   
   # Override to get better attrs in there
-  def time_zone_select(method, priority_zones = nil, options = {}, html_options = {})
-    html_options[:class] = "#{html_options[:class]} time_zone_select"
-    zone_options = "".html_safe
-    selected = options.delete(:selected)
-    model = options.delete(:model) || ActiveSupport::TimeZone
-    zones = model.all
-    convert_zones = lambda {|list, selected| 
-      list.map do |z|
-        opts = {
-          :value => z.name, 
-          "data-time-zone-abbr" => z.tzinfo.current_period.abbreviation, 
-          "data-time-zone-tzname" => z.tzinfo.name,
-          "data-time-zone-offset" => z.utc_offset,
-          "data-time-zone-formatted-offset" => z.formatted_offset
-        }
-        opts[:selected] = "selected" if selected == z.name
-        content_tag(:option, z.to_s, opts)
-      end.join("\n")
-    }
-    if priority_zones
-      if priority_zones.is_a?(Regexp)
-        priority_zones = model.all.find_all {|z| z =~ priority_zones}
-      end
-      zone_options += convert_zones.call(priority_zones, selected).html_safe
-      zone_options += "<option value=\"\" disabled=\"disabled\">-------------</option>\n".html_safe
-      zones = zones.reject { |z| priority_zones.include?( z ) }
-    end
-    zone_options += convert_zones.call(zones, selected).html_safe
-    tag = INatInstanceTag.new(
-      object_name, method, self, options.delete(:object)
-    ).to_select_tag_with_option_tags(zone_options, options, html_options)
-    form_field method, tag, options.merge(html_options)
+  
+ def time_zone_select(method, priority_zones = nil, options = {}, html_options = {})
+  options = options.dup
+  html_options = html_options.dup
+  
+  html_options[:class] = [
+    html_options[:class],
+    "time_zone_select"
+  ].compact.join(" ").strip
+
+  model = options.delete(:model) || ActiveSupport::TimeZone
+  selected = options.delete(:selected)
+
+  selected ||= object.public_send(method) if object && object.respond_to?(method)
+
+  zones = model.all
+
+  if priority_zones.is_a?(Regexp)
+    priority_zones = zones.select { |zone| zone =~ priority_zones }
   end
+
+  priority_zones = Array(priority_zones).compact
+
+  build_option = lambda do |zone|
+    attrs = {
+      value: zone.name,
+      selected: selected.to_s == zone.name,
+      "data-time-zone-abbr": zone.tzinfo.current_period.abbreviation.to_s,
+      "data-time-zone-tzname": zone.tzinfo.name,
+      "data-time-zone-offset": zone.utc_offset,
+      "data-time-zone-formatted-offset": zone.formatted_offset
+    }
+
+    @template.content_tag(:option, zone.to_s, attrs)
+  end
+
+  option_tags = ActiveSupport::SafeBuffer.new
+
+  if priority_zones.any?
+    priority_zones.each do |zone|
+      option_tags.safe_concat(build_option.call(zone))
+    end
+
+    option_tags.safe_concat(
+      @template.content_tag(:option, "-------------", value: "", disabled: true)
+    )
+  end
+
+  (zones - priority_zones).each do |zone|
+    option_tags.safe_concat(build_option.call(zone))
+  end
+
+  tag = @template.select(
+    object_name,
+    method,
+    option_tags,
+    options,
+    html_options
+  )
+
+  form_field(method, tag, options.merge(html_options))
+end
+
   
   def form_field(field, field_content = nil, options = {}, &block)
     options = field_content if block_given?

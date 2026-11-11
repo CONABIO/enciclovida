@@ -49,7 +49,7 @@ module ListasHelper
     contador=0
 
     checkBoxes << '<p><strong>Categorías a exportar</strong></p>'
-    Lista::COLUMNAS_CATEGORIAS.each do |c|
+    Lista.columnas_categorias.each do |c|
       checkBoxes << '<br>' if contador%2 == 0 && contador != 0   #para darle un mejor espacio
       if columnas.present?
         checkBoxes << check_box_tag('columnas[]', c, columnas.include?(c)) + " #{t("listas_columnas.categorias.#{c}")} "

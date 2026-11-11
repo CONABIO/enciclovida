@@ -1,3 +1,4 @@
+
 FROM --platform=linux/amd64 ruby:3.1
 
 ENV BUNDLER_VERSION=2.5.23
@@ -8,8 +9,12 @@ RUN apt-get update && \
       build-essential \
       libpq-dev \
       default-libmysqlclient-dev \
-      pkg-config && \
+      pkg-config \
+      wkhtmltopdf \
+      fontconfig \
+      fonts-dejavu-core && \
     update-ca-certificates && \
+    ln -s /usr/bin/wkhtmltopdf /usr/local/bin/wkhtmltopdf && \
     rm -rf /var/lib/apt/lists/*
 
 RUN gem install bundler -v "${BUNDLER_VERSION}"

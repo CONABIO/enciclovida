@@ -702,7 +702,7 @@ nombre_autoridad, estatus").categoria_taxonomica_join }
   def asigna_categorias
     path.select("#{Especie.attribute_alias(:nombre)} AS nombret, #{CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)} AS nombre_categoria_taxonomica").left_joins(:categoria_taxonomica).each do |ancestro|
       categoria = 'x_' << I18n.transliterate(ancestro.nombre_categoria_taxonomica).gsub(' ','_').downcase
-      next unless Lista::COLUMNAS_CATEGORIAS.include?(categoria)
+      next unless Lista.columnas_categorias.include?(categoria)
       eval("self.#{categoria} = ancestro.nombret")  # Asigna el nombre del ancestro si es que coincidio con la categoria
 
       # Asigna autoridades para el excel
