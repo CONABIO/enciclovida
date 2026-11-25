@@ -1,8 +1,7 @@
 class EspecieEstatus < ActiveRecord::Base
 
   self.table_name = "#{CONFIG.bases.cat}.Nombre_Relacion"
-  self.primary_keys= :IdNombre, :IdNombreRel, :IdTipoRelacion
-
+  self.primary_key = [:IdNombre, :IdNombreRel, :IdTipoRelacion]
   # Los alias con las tablas de catalogos
   alias_attribute :especie_id1, :IdNombre
   alias_attribute :especie_id2, :IdNombreRel

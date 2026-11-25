@@ -1,8 +1,7 @@
 class EspecieBibliografia < ActiveRecord::Base
 
   self.table_name = "#{CONFIG.bases.cat}.RelNombreBiblio"
-  self.primary_keys = 'IdNombre, IdBibliografia'
-
+  self.primary_key = ['IdNombre', 'IdBibliografia']
   # Los alias con las tablas de catalogos
   alias_attribute :especie_id, :IdNombre
   alias_attribute :bibliografia_id, :IdBibliografia

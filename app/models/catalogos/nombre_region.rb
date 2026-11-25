@@ -1,8 +1,7 @@
 class NombreRegion < ActiveRecord::Base
 
   self.table_name = "#{CONFIG.bases.cat}.RelNomNomComunRegion"
-  self.primary_keys = :IdNomComun, :IdNombre, :IdRegion
-
+  self.primary_key = [:IdNomComun, :IdNombre, :IdRegion]
   # Los alias con las tablas de catalogos
   alias_attribute :nombre_comun_id, :IdNomComun
   alias_attribute :especie_id, :IdNombre

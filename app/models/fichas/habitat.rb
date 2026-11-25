@@ -1,8 +1,7 @@
 class Fichas::Habitat < Ficha
 
 	self.table_name = "#{CONFIG.bases.fichasespecies}.habitat"
-	self.primary_keys = :habitatId,  :especieId
-
+	self.primary_key = [:habitatId,  :especieId]
 	belongs_to :geoforma, :class_name => 'Fichas::Geoforma', :foreign_key => 'geoformaId'
 	belongs_to :suelo, :class_name => 'Fichas::Suelo', :foreign_key => 'sueloId'
 	belongs_to :taxon, :class_name => 'Fichas::Taxon', :foreign_key => 'especieId'

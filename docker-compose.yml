@@ -1,17 +1,27 @@
+
 name: enciclovida
+
+# ==========================================================
+# CONFIGURACION BASE DE RAILS
+# ==========================================================
 
 x-rails-base: &rails-base
   image: enciclovida:rails7-dev
   platform: linux/amd64
+
   build:
     context: .
     dockerfile: Dockerfile
+
   working_dir: /workspace/enciclovida
+
   volumes:
     - .:/workspace/enciclovida
     - rails7_bundle:/usr/local/bundle
+
   env_file:
     - .env
+
   environment: &rails-env
     DEBUG_MYSQL_CONNECTIONS: "1"
     RAILS_ENV: development
@@ -20,55 +30,142 @@ x-rails-base: &rails-base
     REDIS_URL: redis://redis:6379
     BUNDLE_JOBS: "2"
     BUNDLE_RETRY: "3"
+
   restart: "no"
 
 services:
+
+  # ========================================================
+  # RAILS WEB
+  # ========================================================
+
   web:
     <<: *rails-base
+
     ports:
       - "127.0.0.1:3000:3000"
+
     command:
       - sh
       - -c
       - |
         rm -f tmp/pids/server.pid
         exec bundle exec rails server -b 0.0.0.0 -p 3000
+
     depends_on:
-      - postgres
-      - mongodb
-      - redis
-      - blurrily
+      solid_queue_db:
+        condition: service_healthy
+      postgres:
+        condition: service_started
+      redis:
+        condition: service_started
+      blurrily:
+        condition: service_started
+
+  # ========================================================
+  # SOLID QUEUE WORKER
+  # ========================================================
+
+    # ========================================================
+  # SOLID QUEUE WORKER - RAILS 7.2 / RAILS 8
+  # ========================================================
+
+  solid-queue:
+    <<: *rails-base
+
+    command:
+      - bundle
+      - exec
+      - ruby
+      - bin/jobs
+
+    environment:
+      <<: *rails-env
+      JOB_CONCURRENCY: "1"
+
+    depends_on:
+      solid_queue_db:
+        condition: service_healthy
+      postgres:
+        condition: service_started
+      redis:
+        condition: service_started
+      blurrily:
+        condition: service_started
+
+    restart: unless-stopped
+
+  # ========================================================
+  # POSTGRESQL 17 - SOLID QUEUE
+  # ========================================================
+
+  solid_queue_db:
+    image: postgres:17
+
+    environment:
+      POSTGRES_DB: enciclovida_queue
+      POSTGRES_USER: enciclovida_queue
+      POSTGRES_PASSWORD: ${SOLID_QUEUE_DB_PASSWORD:?Define SOLID_QUEUE_DB_PASSWORD in .env}
+
+    volumes:
+      - solid_queue_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U enciclovida_queue -d enciclovida_queue
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+    restart: "no"
+
+  # ========================================================
+  # POSTGRESQL 9.6 - GEOPORTAL / POSTGIS
+  # ========================================================
 
   postgres:
     image: postgres:9.6
     platform: linux/amd64
+
     environment:
       POSTGRES_DB: geoportal2026
       POSTGRES_USER: enciclovida
       POSTGRES_PASSWORD: ${DEV_POSTGRES_PASSWORD:?Define DEV_POSTGRES_PASSWORD in .env}
+
     volumes:
       - postgres_data:/var/lib/postgresql/data
+
     restart: "no"
 
-  mongodb:
-    image: mongo:6.0
-    platform: linux/amd64
-    volumes:
-      - mongodb_data:/data/db
-    restart: "no"
+  # ========================================================
+  # REDIS 7
+  # ========================================================
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
+
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+
     volumes:
       - redis_data:/data
+
     restart: "no"
+
+  # ========================================================
+  # BLURRILY
+  # ========================================================
 
   blurrily:
     <<: *rails-base
+
     environment:
       <<: *rails-env
       BLURRILY_BIND_HOST: 0.0.0.0
+
     command:
       - bundle
       - exec
@@ -77,29 +174,75 @@ services:
       - bin/rails
       - runner
       - eval(File.read('tools/levantaServicios/levantaBlurrily.rb'))
+
     depends_on:
       - redis
 
-  delayed-job:
-    <<: *rails-base
-    command: ["bundle", "exec", "rake", "jobs:work"]
-    depends_on:
-      - mongodb
-      - postgres
-      - redis
-    profiles: ["jobs"]
+  postgres17_test:
+    image: postgis/postgis:17-3.5
+    platform: linux/amd64
+    restart: unless-stopped
+
+
+    environment:
+      POSTGRES_USER: enciclovida
+      POSTGRES_PASSWORD: ${POSTGRES17_TEST_PASSWORD:?Configura POSTGRES17_TEST_PASSWORD}
+      POSTGRES_DB: geoportal_test
+
+    volumes:
+      - postgres17_test_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U enciclovida -d geoportal_test"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  mysql_test:
+    image: mysql:innovation
+    platform: linux/arm64
+    restart: unless-stopped
+
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_TEST_ROOT_PASSWORD:?Configura MYSQL_TEST_ROOT_PASSWORD}
+      MYSQL_DATABASE: fichasespecies_test
+      MYSQL_USER: enciclovida
+      MYSQL_PASSWORD: ${TEST_FICHAS_PASSWORD:?Configura TEST_FICHAS_PASSWORD}
+
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+
+    volumes:
+      - mysql_test_data:/var/lib/mysql
+
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+# ==========================================================
+# VOLUMENES
+# ==========================================================
 
 volumes:
+
   rails7_bundle:
 
+  # PostgreSQL 9.6 existente - NO ELIMINAR.
   postgres_data:
     external: true
     name: enciclovida-dev_postgres_data
 
-  mongodb_data:
-    external: true
-    name: enciclovida-dev_mongodb_data
-
+  # Redis existente - NO ELIMINAR.
   redis_data:
     external: true
     name: enciclovida-dev_redis_data
+
+  # PostgreSQL 17 - Solid Queue.
+  solid_queue_data:
+  #test
+  postgres17_test_data:
+  mysql_test_data:
+ 

@@ -15,7 +15,7 @@ class Especie < ActiveRecord::Base
   alias_attribute :estatus, :Estatus
   alias_attribute :fuente, :Fuente
   alias_attribute :nombre_autoridad, :NombreAutoridad
-  alias_attribute :numero_filogenetico, :NumeroFilogenetico
+  #alias_attribute :numero_filogenetico, :NumeroFilogenetico
   alias_attribute :cita_nomenclatural, :CitaNomenclatural
   alias_attribute :sist_clas_cat_dicc, :SistClasCatDicc
   alias_attribute :anotacion, :Anotacion
@@ -42,7 +42,7 @@ class Especie < ActiveRecord::Base
                 :x_bibliografia, :x_nombre_autoridad, :x_nombre_autoridad_infraespecie, :x_suprafamilia, :x_prioritaria, :x_prioritaria_conabio, :x_observacion_prioritarias
                  # Para que en el excel sea mas facil la consulta 
   :x_distancia
-  alias_attribute :x_nombre_cientifico, :nombre_cientifico
+  alias_attribute :x_nombre_cientifico, :TaxonCompleto
   attr_accessor :e_geodata, :e_nombre_comun_principal, :e_foto_principal, :e_nombres_comunes, :e_categoria_taxonomica,
                 :e_tipo_distribucion, :e_caracteristicas, :e_bibliografia, :e_fotos  # Atributos para la respuesta en json
   attr_accessor :jres  # Para las respuest en json
@@ -76,7 +76,7 @@ class Especie < ActiveRecord::Base
   has_many :especie_bibliografias, :class_name => 'EspecieBibliografia', :dependent => :destroy, :foreign_key => attribute_alias(:id)
   has_many :bibliografias, :through => :especie_bibliografias, :source => :bibliografia
 
-  has_many :especie_estadisticas, :class_name => 'EspecieEstadistica', :dependent => :destroy, inverse_of: :especie
+  has_many :especie_estadisticas, class_name: 'EspecieEstadistica', foreign_key: :especie_id, primary_key: :IdNombre, dependent: :destroy, inverse_of: :especie
   has_many :estadisticas, :through => :especie_estadisticas, :source => :estadistica
 
   has_many :usuario_especies, :class_name => 'UsuarioEspecie', :foreign_key => :especie_id

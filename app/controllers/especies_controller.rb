@@ -696,7 +696,7 @@ end
   def set_especie
     id = params[:id].split('-').first
 
-    if id.numeric?
+    if id.to_s.match?(/\A[0-9]+\z/)
       begin
         @especie = Especie.find(id)
       rescue

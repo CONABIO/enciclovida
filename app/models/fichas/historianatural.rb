@@ -1,8 +1,7 @@
 class Fichas::Historianatural < Ficha
 
 	self.table_name = "#{CONFIG.bases.fichasespecies}.historianatural"
-	self.primary_keys = :historiaNaturalId,  :especieId
-
+	self.primary_key = [:historiaNaturalId,  :especieId]
 	belongs_to :cat_estrategiaTrofica, :class_name => 'Fichas::Cat_Estrategiatrofica', :foreign_key => 'IdEstrategia'
 	belongs_to :reproduccionAnimal, :class_name => 'Fichas::Reproduccionanimal', :foreign_key => 'reproduccionAnimalId'
 	belongs_to :reproduccionVegetal, :class_name => 'Fichas::Reproduccionvegetal', :foreign_key => 'reproduccionVegetalId'

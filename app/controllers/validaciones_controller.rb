@@ -82,14 +82,14 @@ class ValidacionesController < ApplicationController
 
     # Creando la carpeta del usuario y gurdando el archivo
     ruta_archivo = Rails.root.join('public','validaciones', Time.now.strftime("%Y%m%d"))
-    FileUtils.mkpath(ruta_archivo, :mode => 0755) unless File.exists?(ruta_archivo)
+    FileUtils.mkpath(ruta_archivo, :mode => 0755) unless File.exist?(ruta_archivo)
 
     archivo_copia = ruta_archivo.join("tmp_#{nombre_archivo}")
     File.open(archivo_copia, 'wb') do |file|
       file.write(params[:archivo].read)  # Hace una copia del excel, para dejar las columnas originales
     end
 
-    if File.exists?(archivo_copia)
+    if File.exist?(archivo_copia)
       {estatus: true, archivo_copia: archivo_copia.to_s}
     else
       {estatus: false, msg: 'El archivo copia no se creo'}
@@ -146,7 +146,13 @@ class ValidacionesController < ApplicationController
     end
 
     if Rails.env.production?
-      validacion.delay(queue: 'validaciones').valida_archivo
+      ValidarArchivoJob.perform_later(cvalidacion.class.name, {
+          archivo_copia: validacion.archivo_copia,
+          nombre_archivo: validacion.nombre_archivo,
+          cabecera: validacion.cabecera,
+          correo: validacion.correo
+        }
+      )
     else
       validacion.valida_archivo
     end

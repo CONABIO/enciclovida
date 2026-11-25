@@ -8,7 +8,8 @@ require File.expand_path('../config', __FILE__)
 
 CONFIG = BuscadorConfig.new(File.expand_path('../config.yml', __FILE__))
 
-# DelayedJob priorities
+# Prioridades heredadas.
+# Se conservan temporalmente para compatibilidad.
 USER_PRIORITY = 0
 NOTIFICATION_PRIORITY = 1
 USER_INTEGRITY_PRIORITY = 2
@@ -40,8 +41,6 @@ FUZZY_NOM_CIEN = Blurrily::Client.new(
 module Buscador
   class Application < Rails::Application
 
-    config.assets.precompile << 'delayed/web/application.css'
-
     config.load_defaults 5.1
 
     Encoding.default_external = Encoding::UTF_8
@@ -51,11 +50,25 @@ module Buscador
 
     config.middleware.use I18n::JS::Middleware
 
-    # Librerías heredadas
+    # =====================================================
+    # SOLID QUEUE
+    # =====================================================
+
+    config.active_job.queue_adapter = :solid_queue
+
+    config.solid_queue.connects_to = {
+      database: { writing: :queue }
+    }
+
+    # =====================================================
+    # LIBRERIAS HEREDADAS
+    # =====================================================
+
     config.autoload_paths << "#{config.root}/lib"
     config.eager_load_paths += Dir[Rails.root.join('lib')]
 
-    # Modelos heredados que utilizan constantes de nivel superior.
+    # Modelos heredados que utilizan constantes
+    # de nivel superior.
     rutas_modelos_legacy = Dir[
       Rails.root.join('app', 'models', '*/')
     ].reject do |ruta|
@@ -64,16 +77,8 @@ module Buscador
 
     config.autoload_paths.concat(rutas_modelos_legacy)
 
-    # Compatibilidad de los modelos administrativos con Zeitwerk.
-    #
-    # app/models/admin/catalogos/catalogo.rb
-    #   => Admin::Catalogo
-    #
-    # app/models/admin/catalogos/especie_catalogo.rb
-    #   => Admin::EspecieCatalogo
-    #
-    # La carpeta catalogos es organizativa y no forma
-    # parte del namespace de las clases.
+    # Compatibilidad de modelos administrativos
+    # con Zeitwerk.
     initializer 'buscador.zeitwerk_admin_catalogos',
                 before: :setup_main_autoloader do
 
@@ -82,18 +87,26 @@ module Buscador
       )
     end
 
-    # Cambia el nombre de la tabla por defecto
+    # =====================================================
+    # SESIONES
+    # =====================================================
+
     ActiveRecord::SessionStore::Session.table_name = 'sessions'
 
-    # Devise
+    # =====================================================
+    # DEVISE Y ACTION MAILER
+    # =====================================================
+
     config.action_mailer.default_url_options = {
       host: CONFIG.site_url
     }
 
-    # Evitar escape innecesario de caracteres como "&"
     config.active_support.escape_html_entities_in_json = false
 
-    # Configuración de correo
+    # =====================================================
+    # CORREO ELECTRONICO
+    # =====================================================
+
     Mail.defaults do
       retriever_method(
         :imap,

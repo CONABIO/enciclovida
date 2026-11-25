@@ -69,10 +69,8 @@ class BusquedaRegion < Busqueda
     lista.nombre_lista = Time.now.strftime("%Y-%m-%d_%H-%M-%S-%L") + "_taxa_EncicloVida|#{params[:correo]}"
 
     url_limpia = original_url.gsub('/especies.xlsx?','?')
-    if Rails.env.production?
-      lista.delay(queue: 'descargar_taxa').to_excel({ region: true, correo: params[:correo], original_url: url_limpia, hash_especies: resp[:resultados] }) if lista.save
-    else  # Para develpment o test
-      lista.to_excel({ region: true, correo: params[:correo], original_url: url_limpia, hash_especies: resp[:resultados] }) if lista.save
+    if lista.save
+      ExportarListaJob.perform_later( lista.id, "xlsx", { region: true, correo: params[:correo], original_url: url_limpia, hash_especies: resp[:resultados] })
     end
 
     self.resp[:resultados] = nil
@@ -91,10 +89,8 @@ class BusquedaRegion < Busqueda
     lista.usuario_id = 0  # Quiere decir que es una descarga, la guardo en lista para tener un control y poder correr delayed_job
     lista.nombre_lista = Time.now.strftime("%Y-%m-%d_%H-%M-%S-%L") + "_guia_EncicloVida"
 
-    if Rails.env.production?
-      lista.delay(queue: 'descargar_taxa').to_pdf({ fecha: Time.now.strftime("%Y-%m-%d"), original_url: original_url }) if lista.save
-    else  # Para que en development no la guarde en un trabajo
-      lista.to_pdf({ fecha: Time.now.strftime("%Y-%m-%d"), original_url: original_url }) if lista.save
+    if lista.save
+      ExportarListaJob.perform_later( lista.id, "pdf", { fecha: Time.current.strftime("%Y-%m-%d"), original_url: original_url })
     end
 
     if resp.present?

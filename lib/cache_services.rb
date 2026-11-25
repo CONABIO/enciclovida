@@ -19,7 +19,7 @@ module CacheServices
 
   def guarda_estadisticas_servicio
     if Rails.env.production?
-      delay(queue: 'estadisticas').guarda_estadisticas
+      ActualizarEstadisticasJob.perform_later(id, "general")
     else
       guarda_estadisticas
     end
@@ -35,7 +35,7 @@ module CacheServices
   # REVISADO: Guarda los datos más importantes en el redis
   def guarda_redis_servicio(opc={})
     if Rails.env.production?
-      delay(queue: 'redis').guarda_redis(opc)
+      ActualizarRedisJob.perform_later(id, opc)
     else
       guarda_redis(opc)
     end
@@ -44,7 +44,7 @@ module CacheServices
   # REVISADO: Guarda la información asociada al pez
   def guarda_pez_servicios
     if Rails.env.production?
-      pez.delay(queue: 'peces').save if pez
+      GuardarPezJob.perform_later(pez.id) if pez
     else
       pez.save if pez
     end
@@ -215,7 +215,7 @@ def guarda_redis(opc={})
     if Rails.env.production?
       # Para no guardar nada si el cache aun esta vigente
       escribe_cache('estadisticas_naturalista', CONFIG.cache.estadisticas.estadisticas_naturalista) if Rails.env.production?
-      delay(queue: 'estadisticas_naturalista').estadisticas_naturalista
+      ActualizarEstadisticasJob.set(queue: :estadisticas_naturalista).perform_later(id, "naturalista")
     else
       estadisticas_naturalista
     end
@@ -227,7 +227,7 @@ def guarda_redis(opc={})
 
     if Rails.env.production?
       escribe_cache('estadisticas_conabio', CONFIG.cache.estadisticas.estadisticas_conabio) if Rails.env.production?
-      delay(queue: 'estadisticas_conabio').estadisticas_conabio
+      ActualizarEstadisticasJob.set(queue: :estadisticas_conabio).perform_later(id, "conabio")
     else
       estadisticas_conabio
     end
@@ -239,7 +239,7 @@ def guarda_redis(opc={})
 
     if Rails.env.production?
       escribe_cache('estadisticas_wikipedia', CONFIG.cache.estadisticas.estadisticas_wikipedia) if Rails.env.production?
-      delay(queue: 'estadisticas_wikipedia').estadisticas_wikipedia
+      ActualizarEstadisticasJob.set(queue: :estadisticas_wikipedia).perform_later(id, "wikipedia")
     else
       estadisticas_wikipedia
     end
@@ -251,7 +251,7 @@ def guarda_redis(opc={})
 
     if Rails.env.production?
       escribe_cache('estadisticas_eol', CONFIG.cache.estadisticas.estadisticas_eol) if Rails.env.production?
-      delay(queue: 'estadisticas_eol').estadisticas_eol
+      ActualizarEstadisticasJob.set(queue: :estadisticas_eol).perform_later(id, "eol")
     else
       estadisticas_eol
     end
@@ -263,7 +263,7 @@ def guarda_redis(opc={})
 
     if Rails.env.production?
       escribe_cache('estadisticas_tropicos_service', CONFIG.cache.estadisticas.estadisticas_tropicos_service) if Rails.env.production?
-      delay(queue: 'estadisticas_tropicos_service').estadisticas_tropicos_service
+      ActualizarEstadisticasJob.set(queue: :estadisticas_tropicos_service).perform_later(id, "tropicos")
     else
       estadisticas_tropicos_service
     end
@@ -275,7 +275,7 @@ def guarda_redis(opc={})
 
     if Rails.env.production?
       escribe_cache('estadisticas_maccaulay', CONFIG.cache.estadisticas.estadisticas_maccaulay) if Rails.env.production?
-      delay(queue: 'estadisticas_maccaulay').estadisticas_maccaulay
+      ActualizarEstadisticasJob.set(queue: :estadisticas_maccaulay).perform_later(id, "maccaulay")
     else
       estadisticas_maccaulay
     end
@@ -287,7 +287,7 @@ def guarda_redis(opc={})
 
     if Rails.env.production?
       escribe_cache('estadisticas_SNIB', CONFIG.cache.estadisticas.estadisticas_SNIB) if Rails.env.production?
-      delay(queue: 'estadisticas_SNIB').estadisticas_SNIB
+      ActualizarEstadisticasJob.set(queue: :estadisticas_SNIB).perform_later(id, "snib")
     else
       estadisticas_SNIB
     end
@@ -299,7 +299,7 @@ def guarda_redis(opc={})
 
     if Rails.env.production?
       escribe_cache('estadisticas_mapas_distribucion', CONFIG.cache.estadisticas.estadisticas_mapas_distribucion) if Rails.env.production?
-      delay(queue: 'estadisticas_mapas_distribucion').estadisticas_mapas_distribucion
+      ActualizarEstadisticasJob.set(queue: :estadisticas_mapas_distribucion).perform_later(id, "mapas")
     else
       estadisticas_mapas_distribucion
     end

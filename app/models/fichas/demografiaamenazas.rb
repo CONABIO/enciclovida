@@ -1,8 +1,7 @@
 class Fichas::Demografiaamenazas < Ficha
 
 	self.table_name = "#{CONFIG.bases.fichasespecies}.demografiaamenazas"
-	self.primary_keys = :demografiaAmenazasId,  :especieId
-
+	self.primary_key = [:demografiaAmenazasId,  :especieId]
 	belongs_to :interaccion, :class_name => 'Fichas::Interaccion', :foreign_key => 'interaccionId'
 	belongs_to :taxon, :class_name => 'Fichas::Taxon', :foreign_key => 'especieId'
 

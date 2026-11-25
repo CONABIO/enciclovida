@@ -1,8 +1,7 @@
 class NombreRegionBibliografia < ActiveRecord::Base
 
   self.table_name = "#{CONFIG.bases.cat}.RelNomNomComunRegionBiblio"
-  self.primary_keys = :IdNombreComun, :IdNombre, :IdRegion, :IdBibiografia
-
+  self.primary_key = [:IdNombreComun, :IdNombre, :IdRegion, :IdBibiografia]
   attr_accessor :bibliografia_id_falsa
   belongs_to :especie
   belongs_to :region
