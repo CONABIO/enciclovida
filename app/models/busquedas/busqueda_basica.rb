@@ -44,17 +44,20 @@ class BusquedaBasica < Busqueda
     end
   end
 
-  # REVISADO: Si no hubo resultados, tratamos de encontrarlos con el fuzzy match
+  # Si no hubo resultados, buscamos coincidencias aproximadas
   def resultados_fuzzy_match(taxones_filtrados)
+    nombre_buscado = params[:nombre].strip
+    nombre_normalizado = normaliza_nombre_fuzzy(nombre_buscado)
+
     ids_comun = FUZZY_NOM_COM.find(
-      params[:nombre].strip,
-      limit=CONFIG.limit_fuzzy
-    ).map { |n| id_referencia_a_nombre_comun(n.first) }.flatten.compact.uniq
+      nombre_buscado,
+      CONFIG.limit_fuzzy
+    ).map { |n| id_referencia_a_nombre_comun(n.first) }.compact.uniq
 
     ids_cientifico = FUZZY_NOM_CIEN.find(
-      params[:nombre].strip,
-      limit=CONFIG.limit_fuzzy
-    ).map(&:first).flatten.compact.uniq
+      nombre_buscado,
+      CONFIG.limit_fuzzy
+    ).map(&:first).compact.uniq
 
     ids_totales = (ids_comun + ids_cientifico).uniq
 
@@ -64,28 +67,97 @@ class BusquedaBasica < Busqueda
       return
     end
 
-    self.taxones = taxones_filtrados.select_basico.where(id: ids_totales).distinct
+    candidatos = taxones_filtrados
+      .select_basico
+      .where(id: ids_totales)
+      .distinct
+      .includes(:nombres_comunes)
+      .to_a
 
-    # Para los nombres comunes
-    taxones.each do |taxon|
-      if taxon.nombres_comunes_adicionales.present?
-        taxon.nombre_comun_principal = []
-
-        taxon.nombres_comunes_adicionales.split(',').each do |nombre|
-          taxon.nombre_comun_principal << nombre
-        end
-
-        taxon.nombre_comun_principal = taxon.nombre_comun_principal.join(', ')
+    candidatos_ordenados = candidatos.sort_by do |taxon|
+      nombre_principal = taxon.nombre_comun_principal
+      nombres = [
+        {
+          nombre: taxon.nombre_cientifico,
+          prioridad: 0,
+          cientifico: true
+        }
+      ]
+      taxon.nombres_comunes.each do |nc|
+        nombres << {
+          nombre: nc.nombre_comun,
+          prioridad: nc.lengua.to_s.estandariza == 'espanol' ? 0 : 1
+        }
       end
+
+      if nombre_principal.present?
+        nombres << {
+          nombre: nombre_principal,
+          prioridad: 1
+        }
+      end
+
+      if taxon.nombres_comunes_adicionales.present?
+        taxon.nombres_comunes_adicionales.split(',').each do |nombre|
+          nombres << {
+            nombre: nombre.strip,
+            prioridad: 2
+          }
+        end
+      end
+
+      coincidencias = nombres.filter_map do |datos|
+        normalizado = normaliza_nombre_fuzzy(datos[:nombre])
+        next if normalizado.blank?
+
+        {
+          nombre: datos[:nombre],
+          cientifico: datos[:cientifico] == true,
+          distancia: Levenshtein.distance(
+            nombre_normalizado,
+            normalizado
+          ),
+          prioridad: datos[:prioridad],
+          principal: normalizado ==
+            normaliza_nombre_fuzzy(nombre_principal)
+        }
+      end
+
+      mejor = coincidencias.min_by do |datos|
+        [
+          datos[:distancia],
+          datos[:prioridad],
+          datos[:principal] ? 0 : 1,
+          normaliza_nombre_fuzzy(datos[:nombre])
+        ]
+      end
+
+      if mejor && mejor[:distancia] <= 2 && !mejor[:cientifico]
+        taxon.x_nombre_comun_principal = mejor[:nombre]
+      end
+
+      [
+        mejor ? mejor[:distancia] : Float::INFINITY,
+        mejor ? mejor[:prioridad] : 3,
+        mejor && mejor[:principal] ? 0 : 1,
+        normaliza_nombre_fuzzy(taxon.nombre_cientifico),
+        taxon.id
+      ]
     end
 
-    self.taxones = taxones.order(:nombre_cientifico)
-    self.totales = taxones.length
+    self.totales = candidatos_ordenados.length
+    self.taxones = candidatos_ordenados.first(por_pagina)
 
-    # Aplicamos la paginación al final
-    self.taxones = taxones.first(por_pagina)
+    self.fuzzy_match =
+      '¿Quizás quiso decir algunos de los siguientes taxones?' if totales > 0
+  end
 
-    self.fuzzy_match = '¿Quizás quiso decir algunos de los siguientes taxones?' if totales > 0
+  private
+
+  def normaliza_nombre_fuzzy(nombre)
+    I18n.transliterate(nombre.to_s.limpia)
+      .downcase
+      .squish
   end
 
 end
