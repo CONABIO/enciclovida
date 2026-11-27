@@ -139,7 +139,7 @@ Arachnida Insecta Mollusca Crustacea Annelida Myriapoda Echinodermata Cnidaria P
   end
 
   # REVISADO: Por si selecciono un grupo iconico, eligio del autocomplete un taxon o escribio un nombre
-  def por_id_o_nombre
+  def por_id_o_nombre(incluir_nombres_comunes: true)
     if params[:id].present? || params[:id_gi].present?  # Tiene mas importancia si escogio por id
       begin
         self.taxon = Especie.find(params[:id].present? ? params[:id] : params[:id_gi])
@@ -149,7 +149,8 @@ Arachnida Insecta Mollusca Crustacea Annelida Myriapoda Echinodermata Cnidaria P
         false
       end
     elsif params[:nombre].present?
-      self.taxones = taxones.caso_nombre_comun_y_cientifico(params[:nombre].strip).left_joins(:nombres_comunes)
+      self.taxones = taxones.caso_nombre_comun_y_cientifico(params[:nombre].strip)
+      self.taxones = taxones.left_joins(:nombres_comunes) if incluir_nombres_comunes
       true
     else  # Si no esta presente que siga con el flujo del programa
       true
@@ -158,24 +159,56 @@ Arachnida Insecta Mollusca Crustacea Annelida Myriapoda Echinodermata Cnidaria P
 
   # REVISADO: Los resultados por categoria taxonomica de acuerdo a las pestañas
   def conteo_por_categoria_taxonomica
-    return if !(pagina == 1 && params[:solo_categoria].blank? && formato != 'xlsx')
+    return unless pagina == 1 &&
+                  params[:solo_categoria].blank? &&
+                  formato != 'xlsx'
 
-    por_categoria = taxones.
-        select(:categoria_taxonomica_id, "#{CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)} AS nombre_categoria_taxonomica, COUNT(DISTINCT #{Especie.table_name}.#{Especie.attribute_alias(:id)}) AS cuantos, #{CategoriaTaxonomica.attribute_alias(:nivel2)} AS nivel2").
-        # group(:categoria_taxonomica_id, CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)).
-        group(CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)).
-        order(CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica))
+    tabla = CategoriaTaxonomica.table_name
+    id = CategoriaTaxonomica.primary_key
+    nombre = CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)
+    nivel2 = CategoriaTaxonomica.attribute_alias(:nivel2)
 
-    self.por_categoria = por_categoria.map{|cat| {nombre_categoria_taxonomica: cat.nombre_categoria_taxonomica,
-                                                  cuantos: cat.cuantos, url: "#{original_url}&solo_categoria=#{cat.categoria_taxonomica_id}",
-                                                  categoria_taxonomica_id: cat.categoria_taxonomica_id, nivel2: cat.nivel2}}
+    por_categoria = taxones
+      .select(
+        "MIN(#{tabla}.#{id}) AS #{Especie.attribute_alias(:categoria_taxonomica_id)}",
+        "#{tabla}.#{nombre} AS nombre_categoria_taxonomica",
+        "COUNT(DISTINCT #{Especie.table_name}.#{Especie.primary_key}) AS cuantos",
+        "MIN(#{tabla}.#{nivel2}) AS nivel2"
+      )
+      .group("#{tabla}.#{nombre}")
+      .order(Arel.sql("#{tabla}.#{nombre}"))
+
+    self.por_categoria = por_categoria.map do |cat|
+      {
+        nombre_categoria_taxonomica: cat.nombre_categoria_taxonomica,
+        cuantos: cat.cuantos,
+        url: "#{original_url}&solo_categoria=#{cat.categoria_taxonomica_id}",
+        categoria_taxonomica_id: cat.categoria_taxonomica_id,
+        nivel2: cat.nivel2
+      }
+    end
   end
 
   # REVISADO: Solo la categoria que escogi, en caso de haber escogido una pestaña en especifico
   def solo_categoria
-    if params[:solo_categoria].present?
-      self.taxones = taxones.where(CategoriaTaxonomica.attribute_alias(:id) => params[:solo_categoria])
+    return if params[:solo_categoria].blank?
+
+    categoria = CategoriaTaxonomica.find_by(id: params[:solo_categoria])
+
+    unless categoria
+      self.taxones = taxones.none
+      return
     end
+
+    ids = CategoriaTaxonomica
+      .where(nombre_categoria_taxonomica: categoria.nombre_categoria_taxonomica)
+      .select(:id)
+
+    self.taxones = taxones.where(
+      CategoriaTaxonomica.table_name => {
+        CategoriaTaxonomica.primary_key => ids
+      }
+    )
   end
 
   # REVISADO: Pone el estatus de acuerdo a la vista

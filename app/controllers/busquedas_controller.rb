@@ -281,7 +281,7 @@ class BusquedasController < ApplicationController
         #set_filtros
 
         format.html { render action: 'resultados' }
-        format.json { render json: { taxa: @taxones, x_total_entries: @totales, por_categroria: @por_categoria.present? ? @por_categoria : [] } }
+        format.json { render json: { taxa: @taxones, x_total_entries: @totales, por_categoria: @por_categoria, por_categroria: @por_categoria } }
         format.xlsx { descargar_taxa_excel }
       end
 
@@ -290,37 +290,53 @@ class BusquedasController < ApplicationController
 
   # REVISADO: La descarga de taxa en busqueda basica o avanzada
   def descargar_taxa_excel
-    lista = Lista.new
-    columnas = params[:f_desc].join(',')
-    lista.columnas = columnas
-    lista.formato = 'xlsx'
-    lista.cadena_especies = request.original_url
-    lista.usuario_id = 0  # Quiere decir que es una descarga, la guardo en lista para tener un control y poder correr delayed_job
+    columnas = Array(params[:f_desc]).reject(&:blank?).join(',')
+    correo = params[:correo].to_s.strip
+
+    if columnas.blank? || @totales.to_i <= 0
+      return render json: { estatus: 0 }
+    end
+
+    unless Usuario::CORREO_REGEX.match?(correo)
+      return render json: { estatus: 0 }
+    end
+
+    lista = Lista.new(
+      columnas: columnas,
+      formato: 'xlsx',
+      cadena_especies: request.original_url,
+      usuario_id: 0,
+      nombre_lista: "#{Time.now.strftime('%Y-%m-%d_%H-%M-%S-%L')}_taxa_EncicloVida|#{correo}"
+    )
+
     @atributos = columnas
 
-    if @totales > 0  # Creamos el excel y lo mandamos por correo por medio de delay_job, mas de 200
-      # Para saber si el correo es correcto y poder enviar la descarga
-      if Usuario::CORREO_REGEX.match(params[:correo]) ? true : false
-        # el nombre de la lista es cuando la solicito? y el correo
-        lista.nombre_lista = Time.now.strftime("%Y-%m-%d_%H-%M-%S-%L") + "_taxa_EncicloVida|#{params[:correo]}"
+    unless lista.save
+      Rails.logger.error("Error al guardar lista: #{lista.errors.full_messages.join(', ')}")
+      return render json: { estatus: 0 }
+    end
 
-        if Rails.env.production?
-          if lista.save
-            ExportarListaJob.perform_later( lista.id, "xlsx", { busqueda: @taxones.to_sql, es_busqueda: true, correo: params[:correo], original_url: request.original_url.gsub('.xlsx?', '?')})
-          end
-        else
-          lista.to_excel({ busqueda: @taxones.to_sql, es_busqueda: true, correo: params[:correo], original_url: request.original_url.gsub('.xlsx?','?') }) if lista.save
-        end
+    opciones = {
+      busqueda: @taxones.to_sql,
+      es_busqueda: true,
+      correo: correo,
+      original_url: request.original_url.gsub('.xlsx?', '?')
+    }
 
-        render json: { estatus: 1 }
-      else  # Por si no puso un correo valido
-        render json: { estatus: 0 }
-      end
+    if Rails.env.production?
+      job = ExportarListaJob.perform_later(lista.id, 'xlsx', opciones)
+      exito = job.present? && job.successfully_enqueued?
+    else
+      resultado = lista.to_excel(opciones)
+      exito = resultado.is_a?(Hash) && resultado[:estatus] == true
+    end
 
-    else  # No entro a ningun condicional, es un error
-      render json: { estatus: 0 }
-    end  # end totoales
-  end  # end metodo
+    render json: { estatus: exito ? 1 : 0 }
+
+  rescue ActiveJob::EnqueueError, SolidQueue::Job::EnqueueError => e
+    Rails.logger.error("Error al encolar exportacion Excel: #{e.class}: #{e.message}")
+    render json: { estatus: 0 }
+  end
 
   # REVISADO: Parametros para poner en los filtros y saber cual escogio
   def set_filtros

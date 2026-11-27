@@ -12,10 +12,15 @@ class BusquedaBasica < Busqueda
 
     taxones_filtrados = taxones
 
-    return unless por_id_o_nombre
-
+    return unless por_id_o_nombre(incluir_nombres_comunes: false)
     conteo_por_categoria_taxonomica
-    dame_totales
+
+    if pagina == 1 && params[:solo_categoria].blank? && formato != 'xlsx'
+      self.totales = por_categoria.sum { |cat| cat[:cuantos].to_i }
+    else
+      dame_totales
+    end
+
     resultados
 
     if totales == 0 &&
@@ -31,12 +36,24 @@ class BusquedaBasica < Busqueda
 
   # Devuelve los resultados de una busqueda normal
   def resultados
-    self.taxones = taxones.select_basico.order(:nombre_cientifico)
+    self.taxones = taxones.select_basico
+
+    if params[:nombre].present? &&
+      params[:id].blank? &&
+      params[:id_gi].blank? &&
+      formato != 'xlsx'
+
+      self.taxones = taxones.order(
+        Arel.sql(orden_por_relevancia(params[:nombre].strip))
+      )
+    end
+
+    self.taxones = taxones.order(:nombre_cientifico, :id)
+
     return if formato == 'xlsx'
 
     self.taxones = taxones.offset(offset).limit(por_pagina)
 
-    # Si solo escribio un nombre
     if params[:id].blank? && params[:nombre].present?
       taxones.each do |t|
         t.cual_nombre_comun_coincidio(params[:nombre])
@@ -153,6 +170,27 @@ class BusquedaBasica < Busqueda
   end
 
   private
+
+  def orden_por_relevancia(nombre)
+    cientifico = "#{Especie.table_name}.TaxonCompleto"
+    principal = "#{Adicional.table_name}.nombre_comun_principal"
+
+    prefijo = "#{Especie.sanitize_sql_like(nombre)}%"
+
+    Especie.sanitize_sql_array([
+      "CASE
+        WHEN LOWER(#{cientifico}) = LOWER(?) THEN 1
+        WHEN LOWER(#{principal}) = LOWER(?) THEN 2
+        WHEN LOWER(#{cientifico}) LIKE LOWER(?) THEN 3
+        WHEN LOWER(#{principal}) LIKE LOWER(?) THEN 4
+        ELSE 5
+      END",
+      nombre,
+      nombre,
+      prefijo,
+      prefijo
+    ])
+  end
 
   def normaliza_nombre_fuzzy(nombre)
     I18n.transliterate(nombre.to_s.limpia)
