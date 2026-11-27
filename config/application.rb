@@ -24,16 +24,16 @@ PORT = CONFIG.site_url.split(':')[2][0..-1]
 SITE_NAME = CONFIG.site_name
 SITE_NAME_SHORT = CONFIG.site_name_short || SITE_NAME
 
-require 'blurrily/client.rb'
+require_relative '../lib/blurrily_resilient_client'
 
 BLURRILY_HOST = ENV.fetch('BLURRILY_HOST', '127.0.0.1')
 
-FUZZY_NOM_COM = Blurrily::Client.new(
+FUZZY_NOM_COM = BlurrilyResilientClient.new(
   host: BLURRILY_HOST,
   db_name: 'nombres_comunes'
 )
 
-FUZZY_NOM_CIEN = Blurrily::Client.new(
+FUZZY_NOM_CIEN = BlurrilyResilientClient.new(
   host: BLURRILY_HOST,
   db_name: 'nombres_cientificos'
 )
