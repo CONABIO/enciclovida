@@ -56,7 +56,7 @@ module CacheServices
     self.jres = { estatus: false, msg: 'No hay resultados' }  # Mensaje default
 
     begin
-      respuesta = RestClient.get "#{CONFIG.inaturalist_api}/taxa?q=#{URI.escape(nombre_cientifico.limpiar)}"
+      respuesta = RestClient.get "#{CONFIG.inaturalist_api}/taxa?q=#{URI.encode_www_form_component(nombre_cientifico.limpiar)}"
       resultados = JSON.parse(respuesta)
     rescue => e
       self.jres = jres.merge({msg: e})

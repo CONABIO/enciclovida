@@ -337,7 +337,7 @@ class WebServices::IUCNService
     url = "#{@iucn}/#{endpoint}?token=#{@token}"
 
     begin
-      uri = URI.escape(url)
+      uri = URI::RFC2396_PARSER.escape(url)
       resp = RestClient.get uri
       jres = JSON.parse(resp)
 

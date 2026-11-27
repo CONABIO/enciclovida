@@ -386,7 +386,7 @@ Buscador::Application.routes.draw do
 
       get ':id/bdi-photos' => 'especies#bdi_photos'
 
-      get ':id/bdi-videos' => 'especies#bdi_videos'
+      #get ':id/bdi-videos' => 'especies#bdi_videos'
 
       get ':id/media-cornell' => 'especies#media_cornell'
 

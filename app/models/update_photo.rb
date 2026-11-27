@@ -98,7 +98,7 @@ class UpdatePhoto
   end
 
   def self.consulta_api(url)
-    url_escape = URI.escape(url)
+    url_escape = URI::RFC2396_PARSER.escape(url)
 
     res = RestClient::Request.execute(
       method: :get,
@@ -122,7 +122,7 @@ class UpdatePhoto
 
   def self.fotoweb_conabio(especie)
     base_url = "https://bdi.conabio.gob.mx"
-    url = "#{base_url}/fotoweb/archives/?q=#{URI.encode(especie)}"
+    url = "#{base_url}/fotoweb/archives/?q=#{URI.encode_www_form_component(especie)}"
 
     json_data = consulta_api(url)
     return "sin imagen" unless json_data && json_data["data"]
@@ -142,7 +142,7 @@ class UpdatePhoto
   end
 
   def self.img_naturalista(especie)
-    url = "https://api.inaturalist.org/v1/observations?taxon_name=#{URI.encode(especie)}&order=desc&order_by=created_at"
+    url = "https://api.inaturalist.org/v1/observations?taxon_name=#{URI.encode_www_form_component(especie)}&order=desc&order_by=created_at"
 
     json_data = consulta_api(url)
     return "sin imagen" unless json_data
