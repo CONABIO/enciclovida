@@ -23,4 +23,20 @@ if [ "${1:-}" = "bundle" ]; then
   fi
 fi
 
+# Generar fuentes PDF antes de iniciar Rails o Solid Queue
+if [ "${RAILS_ENV:-development}" = "development" ] && \
+   [ "${1:-}" = "bundle" ] && \
+   [ "${2:-}" = "exec" ]; then
+
+  if { [ "${3:-}" = "rails" ] && [ "${4:-}" = "server" ]; } || \
+     { [ "${3:-}" = "ruby" ] && [ "${4:-}" = "bin/jobs" ]; }; then
+
+    mkdir -p tmp
+
+    echo "Verificando fuentes PDF..."
+
+    flock -x tmp/pdf-assets.lock bundle exec rake pdf:assets
+  fi
+fi
+
 exec "$@"

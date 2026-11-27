@@ -71,36 +71,10 @@ class BusquedasRegionesController < ApplicationController
 					render json: br.resp and return
 				
 				else
-					br.descarga_taxa_pdf
-					@resp = br.resp
-					@url_enciclovida = request.url.gsub('/especies.pdf', '')
-					
-					render pdf: 'Guía de especies',
-					       layout: 'guias.pdf.erb',
-					       template: 'busquedas_regiones/guias/especies.pdf.erb',
-					       encoding: 'UTF-8',
-					       wkhtmltopdf: CONFIG.wkhtmltopdf_path,
-					       save_to_file: Rails.root.join('public','descargas_guias', params[:fecha], "#{params[:nombre_guia]}.pdf"),
-					       save_only: true,
-					       page_size: 'Letter',
-					       page_height: 279,
-					       page_width:  215,
-					       orientation: 'Portrait',
-					       disposition: 'attachment',
-					       disable_internal_links: false,
-					       disable_external_links: false,
-					       header: {
-							       html: {
-									       template: 'busquedas_regiones/guias/header.html.erb'
-							       }
-					       },
-					       footer: {
-							       html: {
-									       template: 'busquedas_regiones/guias/footer.html.erb'
-							       },
-					       }
-					
-					render json: { estatus: true } and return
+                                        render json: {
+                                                estatus: false,
+                                                msg: 'La generación directa de guías ya no está disponible'
+                                        }, status: :gone, content_type: 'application/json' and return
 				end
 			end
 		

@@ -238,22 +238,31 @@ class BusquedasController < ApplicationController
           #FileUtils.mkpath(ruta, :mode => 0755) unless File.exist?(ruta)
 
           render pdf: 'listado_de_especies',
-                 template: 'busquedas/checklist/checklists.pdf.erb',
+                 template: 'busquedas/checklist/checklists',
+                 formats: [:pdf],
+                 layout: false,
+                 enable_local_file_access: true,
+                 disable_javascript: true,
+                 quiet: true,
+                 raise_on_all_errors: true,
                  encoding: 'UTF-8',
-                 wkhtmltopdf: CONFIG.wkhtmltopdf_path,
                  page_size: 'Letter',
                  disposition: 'attachment',
                  #show_as_html: true,
                  header: {
                      html: {
-                         template: 'busquedas/checklist/header.html.erb'
+                         template: 'busquedas/checklist/header',
+                         formats: [:html],
+                         layout: false
                      },
                      line: true,
                      spacing: 5,
                  },
                  footer: {
                      html: {
-                         template: 'busquedas/checklist/footer.html.erb'
+                         template: 'busquedas/checklist/footer',
+                         formats: [:html],
+                         layout: false
                      },
                      right: '[page] de [topage]',
                      line: true,

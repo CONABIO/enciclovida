@@ -112,6 +112,7 @@ class EspeciesController < ApplicationController
       end
 
       format.pdf do
+        @nombres_comunes = @especie.dame_nombres_comunes_todos
         @fotos = nil
 
         # Fotos de naturalista
@@ -152,7 +153,12 @@ class EspeciesController < ApplicationController
           template: 'especies/show',
           formats: [:pdf],
           layout: false,
-          wkhtmltopdf: CONFIG.wkhtmltopdf_path
+          encoding: 'UTF-8',
+          page_size: 'Letter',
+          enable_local_file_access: true,
+          disable_javascript: true,
+          quiet: true,
+          raise_on_all_errors: true
         #:encoding => 'UTF-8',
         #:user_style_sheet => 'http://colibri.conabio.gob.mx:4000/assets/application.css'
         #:print_media_type => false,

@@ -509,7 +509,6 @@ GEM
     wicked_pdf (2.8.2)
       activesupport
       ostruct
-    wkhtmltopdf-binary (0.12.4)
     xpath (3.2.0)
       nokogiri (~> 1.8)
     zeitwerk (2.6.18)
@@ -586,7 +585,6 @@ DEPENDENCIES
   web-console (>= 3.3.0)
   whenever
   wicked_pdf (~> 2.8)
-  wkhtmltopdf-binary (= 0.12.4)
   zip-zip
 
 BUNDLED WITH

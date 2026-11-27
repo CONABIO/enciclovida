@@ -10,15 +10,23 @@
   <%= wicked_pdf_stylesheet_link_tag 'busquedas/avanzada/checklist' %>
 
   <style type="text/css">
-    body{
-      font-size: 12pt!important;
+    body {
+      font-family: "Noto Sans", sans-serif !important;
+      font-size: 12pt !important;
+    }
+
+    #contenido-checklist,
+    #contenido-checklist a,
+    .f-nom-cientifico-checklist,
+    .f-sinonimo-basonimo-checklist {
+      font-family: "Noto Sans", sans-serif !important;
     }
   </style>
 </head>
 
 <body>
 <% request_url = request.url %>
-<%= render partial: 'busquedas/checklist/checklist_datos.html.erb', locals: { request_url: request_url.gsub('&checklist=1','').gsub('/resultados.pdf?','/resultados?') } %>
+<%= render partial: 'busquedas/checklist/checklist_datos', formats: [:html], locals: { request_url: request_url.gsub('&checklist=1','').gsub('/resultados.pdf?','/resultados?') } %>
 </body>
 
 </html>

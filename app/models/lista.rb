@@ -190,8 +190,17 @@ class Lista < ActiveRecord::Base
   br.informacion_descarga_guia
 
   resp = br.resp
-  url_enciclovida = opts[:original_url]
-  url_enciclovida.gsub!("/especies.json", "").gsub!("guia=1", "")
+
+  unless resp.is_a?(Hash) && resp[:estatus]
+    return {
+      estatus: false,
+      msg: (resp.is_a?(Hash) ? resp[:msg] : nil) || 'Error al consultar especies para la guia'
+    }
+  end
+
+  url_enciclovida = opts[:original_url].to_s
+                       .gsub("/especies.json", "")
+                       .gsub("guia=1", "")
 
   # Crear una sola instancia de ActionController::Base
   controller = ActionController::Base.new
@@ -199,33 +208,41 @@ class Lista < ActiveRecord::Base
   # Renderizar contenido HTML del PDF
   pdf_html = controller.render_to_string(
     template: 'busquedas_regiones/guias/especies',
-    layout: 'guias.pdf.erb',
+    layout: 'guias', formats: [:pdf, :html],
     locals: { resp: resp }
   )
 
   # Generar el PDF
-  pdf = WickedPdf.new.pdf_from_string(
+  pdf = WickedPdf.new(CONFIG.wkhtmltopdf_path).pdf_from_string(
     pdf_html,
     encoding: 'UTF-8',
-    wkhtmltopdf: CONFIG.wkhtmltopdf_path,
+    enable_local_file_access: true,
+    quiet: true,
+    raise_on_all_errors: true,
     page_size: 'Letter',
     page_height: 279,
     page_width: 215,
     orientation: 'Portrait',
+    margin: {
+      top: 25,
+      bottom: 25
+    },
     disposition: 'attachment',
     disable_internal_links: false,
     disable_external_links: false,
     header: {
       content: controller.render_to_string(
-        'busquedas_regiones/guias/header',
-        layout: 'guias.pdf.erb',
+        template: 'busquedas_regiones/guias/header',
+        layout: 'guias',
+        formats: [:html],
         locals: { titulo_guia: resp[:titulo_guia] }
       )
     },
     footer: {
       content: controller.render_to_string(
-        'busquedas_regiones/guias/footer',
-        layout: 'guias.pdf.erb',
+        template: 'busquedas_regiones/guias/footer',
+        layout: 'guias',
+        formats: [:html],
         locals: { url_enciclovida: url_enciclovida }
       )
     }

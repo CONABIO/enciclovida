@@ -3,3 +3,8 @@
 //= link_directory ../stylesheets .css
 //= link especies/especies.css
 //= link busquedas/avanzada/avanzada.css
+//= link enciclovida_font_icons.ttf
+//= link enciclovida_font_icons.eot
+//= link enciclovida_font_icons.svg
+//= link enciclovida_font_icons.woff
+//= link enciclovida_font_icons.woff2

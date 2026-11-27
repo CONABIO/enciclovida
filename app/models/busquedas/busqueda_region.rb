@@ -80,24 +80,49 @@ class BusquedaRegion < Busqueda
   # Para descargar la informacion de la guia
   def descarga_taxa_pdf
     unless Usuario::CORREO_REGEX.match(params[:correo])
-      return self.resp = { estatus: false, msg: 'Favor de verificar el correo' }
-    end    
-        
+      return self.resp = {
+        estatus: false,
+        msg: 'Favor de verificar el correo'
+      }
+    end
+
     lista = Lista.new
     lista.formato = 'pdf'
     lista.cadena_especies = original_url
-    lista.usuario_id = 0  # Quiere decir que es una descarga, la guardo en lista para tener un control y poder correr delayed_job
-    lista.nombre_lista = Time.now.strftime("%Y-%m-%d_%H-%M-%S-%L") + "_guia_EncicloVida"
+    lista.usuario_id = 0
+    lista.nombre_lista = Time.current.strftime("%Y-%m-%d_%H-%M-%S-%L") + "_guia_EncicloVida"
 
-    if lista.save
-      ExportarListaJob.perform_later( lista.id, "pdf", { fecha: Time.current.strftime("%Y-%m-%d"), original_url: original_url })
+    unless lista.save
+      return self.resp = {
+        estatus: false,
+        msg: 'No se pudo guardar la solicitud de la guía'
+      }
     end
 
-    if resp.present?
-      self.resp.merge({ estatus: true, msg: nil })      
-    else
-      self.resp = { estatus: true }      
+    job = ExportarListaJob.perform_later(
+      lista.id,
+      "pdf",
+      {
+        fecha: Time.current.strftime("%Y-%m-%d"),
+        original_url: original_url
+      }
+    )
+
+    unless job && job.successfully_enqueued?
+      return self.resp = {
+        estatus: false,
+        msg: 'No se pudo encolar la generación de la guía'
+      }
     end
+
+    self.resp = (resp || {}).merge(estatus: true, msg: nil)
+  rescue ActiveJob::EnqueueError, SolidQueue::Job::EnqueueError => e
+    Rails.logger.error("Error al encolar guía: #{e.class}")
+
+    self.resp = {
+      estatus: false,
+      msg: 'No se pudo encolar la generación de la guía'
+    }
   end
 
   def informacion_descarga_guia

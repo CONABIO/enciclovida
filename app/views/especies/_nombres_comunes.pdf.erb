@@ -1,0 +1,14 @@
+<% if @nombres_comunes.present? %>
+  <div class="nombres-comunes-pdf">
+    <h3>Nombres comunes</h3>
+
+    <% @nombres_comunes.each do |grupo| %>
+      <% grupo.each do |lengua, nombres| %>
+        <p>
+          <strong><%= lengua %>:</strong>
+          <%= nombres.sort.join(', ') %>
+        </p>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>

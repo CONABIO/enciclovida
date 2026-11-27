@@ -75,7 +75,6 @@ gem 'whenever', require: false
 
 # Generacion de PDF
 gem 'wicked_pdf', '~> 2.8'
-gem 'wkhtmltopdf-binary', '0.12.4'
 
 gem 'zip-zip'
 
