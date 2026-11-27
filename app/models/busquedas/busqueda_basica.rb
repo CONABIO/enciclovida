@@ -10,13 +10,23 @@ class BusquedaBasica < Busqueda
     solo_vivos
     solo_categoria
 
+    taxones_filtrados = taxones
+
     return unless por_id_o_nombre
 
     conteo_por_categoria_taxonomica
     dame_totales
     resultados
 
-    resultados_fuzzy_match if totales == 0 && pagina == 1 && params[:solo_categoria].blank?
+    if totales == 0 &&
+      pagina == 1 &&
+      params[:solo_categoria].blank? &&
+      params[:nombre].present? &&
+      params[:id].blank? &&
+      params[:id_gi].blank?
+
+      resultados_fuzzy_match(taxones_filtrados)
+    end
   end
 
   # Devuelve los resultados de una busqueda normal
@@ -35,8 +45,7 @@ class BusquedaBasica < Busqueda
   end
 
   # REVISADO: Si no hubo resultados, tratamos de encontrarlos con el fuzzy match
-  def resultados_fuzzy_match
-
+  def resultados_fuzzy_match(taxones_filtrados)
     ids_comun = FUZZY_NOM_COM.find(
       params[:nombre].strip,
       limit=CONFIG.limit_fuzzy
@@ -55,11 +64,7 @@ class BusquedaBasica < Busqueda
       return
     end
 
-    self.taxones = Especie.
-      left_joins(:categoria_taxonomica, :adicional).
-      select_basico.
-      where(id: ids_totales).
-      distinct
+    self.taxones = taxones_filtrados.select_basico.where(id: ids_totales).distinct
 
     # Para los nombres comunes
     taxones.each do |taxon|

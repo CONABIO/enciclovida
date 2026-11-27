@@ -144,6 +144,7 @@ def guarda_redis(opc={})
       return
     end
 
+    nombres_indexables = nombres_comunes_para_indexacion
     # Suma la visita únicamente cuando corresponde
     suma_visita unless opc[:sin_visita]
 
@@ -177,18 +178,11 @@ def guarda_redis(opc={})
     # y durante una reindexación masiva no necesariamente fue poblado.
     #
     # Obtenemos explícitamente los nombres comunes de los catálogos.
-    nombres_comunes = dame_nombres_comunes_catalogos || []
+      nombres_indexables.each_with_index do |datos, index|
+        nombre = datos[:nombre]
+        lengua = datos[:lengua]
 
-    num_nombre = 0
-
-    nombres_comunes.each do |nombres|
-      lengua = nombres.keys.first
-
-      nombres.values.flatten.each do |nombre|
-        next if nombre.blank?
-
-        num_nombre += 1
-        id_referencia = nombre_comun_a_id_referencia(num_nombre)
+        id_referencia = nombre_comun_a_id_referencia(index + 1)
 
         nombre_obj = NombreComun.new(
           id: id_referencia,
@@ -202,9 +196,7 @@ def guarda_redis(opc={})
           )
         )
 
-        # Mantiene también el fuzzy match de nombres comunes
         FUZZY_NOM_COM.put(nombre, id_referencia) if opc[:loader].nil?
-      end
     end
   end
 
@@ -836,10 +828,19 @@ def guarda_redis(opc={})
 
   # REVISADO: Es el ID del nombre comun que va vinculado al nombre cientifico
   def nombre_comun_a_id_referencia(num_nombre)
-    # El 1 inicial es para identificarlo, despues se forza el ID a 6 digitos y el numero de nombre comun a 3 digitos
-    "1#{id.to_s.rjust(6,'0')}#{num_nombre.to_s.rjust(3,'0')}".to_i
-  end
+    id_taxon = id.to_i
+    numero = num_nombre.to_i
 
+    unless id_taxon.between?(1, 999_999)
+      raise ArgumentError, "ID de taxon fuera de rango: #{id_taxon}"
+    end
+
+    unless numero.between?(1, 999)
+      raise ArgumentError, "Numero de nombre fuera de rango: #{numero}"
+    end
+
+    format("1%06d%03d", id_taxon, numero).to_i
+  end
   # REVISADO: borra todos los nombres comunes y el cnetifico del redis, para posteriormente volver a generarlo
   def borra_redis(loader)
     # Borra el del nombre cientifico

@@ -49,8 +49,4 @@ adicionales.foto_principal, adicionales.fotos_principales, adicionales.nombre_co
     end
   end
 
-  def completa_blurrily
-    FUZZY_NOM_COM.put(nombre_comun, id)
-  end
-
 end

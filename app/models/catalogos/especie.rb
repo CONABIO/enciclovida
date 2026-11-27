@@ -525,6 +525,39 @@ nombre_autoridad, estatus").categoria_taxonomica_join }
     (nombres_inicio + nombres_mitad + nombres_final).compact
   end
 
+  # Devuelve nombres comunes únicos para los índices de búsqueda.
+  def nombres_comunes_para_indexacion
+    vistos = {}
+
+    resultados = dame_nombres_comunes_catalogos.flat_map do |grupo|
+      grupo.flat_map do |lengua, nombres|
+        nombres.filter_map do |nombre|
+          nombre = nombre.to_s.strip
+
+          next if nombre.blank?
+
+          clave = nombre.estandariza
+
+          next if clave.blank? || vistos.key?(clave)
+
+          vistos[clave] = true
+
+          {
+            nombre: nombre,
+            lengua: lengua
+          }
+        end
+      end
+    end
+
+    if resultados.size > 100
+      raise ArgumentError,
+        "Taxon #{id} supera el limite de 100 nombres comunes"
+    end
+
+    resultados
+  end
+
   # REVISADO: regresa todos los nombres comunes en diferentes proveedores en diferentes formatos
   def dame_nombres_comunes_todos
     self.jres = { estatus: false, msg: 'Hubo un error al procesar los nombres comunes' }  # mensaje default

@@ -215,6 +215,15 @@ Arachnida Insecta Mollusca Crustacea Annelida Myriapoda Echinodermata Cnidaria P
 
   # REVISADO: Regresa el ID de la centralizacion de acuerdo a uin nombre comun dado
   def id_referencia_a_nombre_comun(id_referencia)
-    id_referencia.to_s[1..6].to_i
+    referencia = id_referencia.to_s
+
+    return nil unless referencia.match?(/\A1\d{9}\z/)
+
+    id_taxon = referencia[1, 6].to_i
+    numero_nombre = referencia[7, 3].to_i
+
+    return nil if id_taxon.zero? || numero_nombre.zero?
+
+    id_taxon
   end
 end
