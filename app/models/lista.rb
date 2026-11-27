@@ -176,7 +176,7 @@ class Lista < ActiveRecord::Base
 
       {estatus: true, excel_url: excel_url}
     else
-      {estatus: true, msg: 'No pudo guardar el archivo'}
+      {estatus: false, msg: 'No pudo guardar el archivo'}
     end
 
   end
