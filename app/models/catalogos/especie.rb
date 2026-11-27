@@ -97,9 +97,7 @@ class Especie < ActiveRecord::Base
   scope :caso_rango_valores, ->(columna, rangos) { where("#{columna} IN (#{rangos})") }
   scope :caso_status, ->(status) { where(:estatus => status.to_i) }
   scope :ordenar, ->(columna, orden) { order("#{columna} #{orden}") }
-  scope :caso_nombre_comun_y_cientifico, ->(nombre) { where("LOWER(#{attribute_alias(:nombre_cientifico)}) LIKE LOWER('%#{nombre}%')
-  OR LOWER(#{:nombres_comunes}) LIKE LOWER('%#{nombre}%')") }
-
+  scope :caso_nombre_comun_y_cientifico, ->(nombre) { patron = "%#{Especie.sanitize_sql_like(nombre.to_s)}%"; where("LOWER(#{Especie.table_name}.TaxonCompleto) LIKE LOWER(?) OR LOWER(#{Adicional.table_name}.nombres_comunes) LIKE LOWER(?)", patron, patron) }
   # Select y joins basicos que contiene los campos a mostrar por ponNombreCientifico
   scope :datos_basicos, ->(attr_adicionales=[]) { select_basico(attr_adicionales).joins(:categoria_taxonomica, :adicional) }
   #Select para el Checklist
@@ -527,36 +525,36 @@ nombre_autoridad, estatus").categoria_taxonomica_join }
 
   # Devuelve nombres comunes únicos para los índices de búsqueda.
   def nombres_comunes_para_indexacion
-    vistos = {}
+  vistos = {}
 
-    resultados = dame_nombres_comunes_catalogos.flat_map do |grupo|
-      grupo.flat_map do |lengua, nombres|
-        nombres.filter_map do |nombre|
-          nombre = nombre.to_s.strip
+  resultados = dame_nombres_comunes_catalogos.flat_map do |grupo|
+    grupo.flat_map do |lengua, nombres|
+      nombres.filter_map do |nombre|
+        nombre = nombre.to_s.strip
 
-          next if nombre.blank?
+        next if nombre.blank?
 
-          clave = nombre.estandariza
+        clave = nombre.estandariza
 
-          next if clave.blank? || vistos.key?(clave)
+        next if clave.blank? || vistos.key?(clave)
 
-          vistos[clave] = true
+        vistos[clave] = true
 
-          {
-            nombre: nombre,
-            lengua: lengua
-          }
-        end
+        {
+          nombre: nombre,
+          lengua: lengua
+        }
       end
     end
-
-    if resultados.size > 100
-      raise ArgumentError,
-        "Taxon #{id} supera el limite de 100 nombres comunes"
-    end
-
-    resultados
   end
+
+  if resultados.size > 100
+    raise ArgumentError,
+      "Taxon #{id} supera el limite de 100 nombres comunes"
+  end
+
+  resultados
+end
 
   # REVISADO: regresa todos los nombres comunes en diferentes proveedores en diferentes formatos
   def dame_nombres_comunes_todos
