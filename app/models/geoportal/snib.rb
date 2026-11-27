@@ -248,7 +248,7 @@ class Geoportal::Snib < GeoportalAbs
   # REVISADO: Crea o devuleve la capreta de los geodatos
   def carpeta_geodatos
     carpeta = Rails.root.join('public', 'geodatos', params[:taxon].id.to_s)
-    FileUtils.mkpath(carpeta, :mode => 0755) unless File.exists?(carpeta)
+    FileUtils.mkpath(carpeta, :mode => 0755) unless File.exist?(carpeta)
     carpeta
   end
 

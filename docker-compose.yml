@@ -6,18 +6,18 @@ name: enciclovida
 # ==========================================================
 
 x-rails-base: &rails-base
-  image: enciclovida:rails7-dev
+  image: ${RAILS_IMAGE:-enciclovida:rails7-ruby34}
   platform: linux/amd64
 
   build:
     context: .
-    dockerfile: Dockerfile
+    dockerfile: ${RAILS_DOCKERFILE:-Dockerfile.ruby34}
 
   working_dir: /workspace/enciclovida
 
   volumes:
     - .:/workspace/enciclovida
-    - rails7_bundle:/usr/local/bundle
+    - ${RAILS_BUNDLE_VOLUME:-ruby34_bundle}:/usr/local/bundle
 
   env_file:
     - .env
@@ -46,13 +46,18 @@ services:
       - "127.0.0.1:3000:3000"
 
     command:
-      - sh
-      - -c
-      - |
-        rm -f tmp/pids/server.pid
-        exec bundle exec rails server -b 0.0.0.0 -p 3000
+      - bundle
+      - exec
+      - rails
+      - server
+      - -b
+      - 0.0.0.0
+      - -p
+      - "3000"
 
     depends_on:
+      mysql_dev:
+        condition: service_healthy
       solid_queue_db:
         condition: service_healthy
       postgres:
@@ -84,6 +89,8 @@ services:
       JOB_CONCURRENCY: "1"
 
     depends_on:
+      mysql_dev:
+        condition: service_healthy
       solid_queue_db:
         condition: service_healthy
       postgres:
@@ -119,6 +126,39 @@ services:
       retries: 10
 
     restart: "no"
+  # ========================================================
+  # MARIADB 10.4 - ENCICLOVIDA DESARROLLO
+  # ========================================================
+
+  mysql_dev:
+    image: mariadb:10.4
+    platform: linux/amd64
+    restart: unless-stopped
+
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_DEV_ROOT_PASSWORD:?Configura MYSQL_DEV_ROOT_PASSWORD}
+      MYSQL_DATABASE: enciclovida
+      MYSQL_USER: enciclovida
+      MYSQL_PASSWORD: ${MYSQL_DEV_PASSWORD:?Configura MYSQL_DEV_PASSWORD}
+
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --max-allowed-packet=512M
+      - --max-connections=100
+      - --innodb-buffer-pool-size=1G
+
+    volumes:
+      - mysql_dev_data:/var/lib/mysql
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mysqladmin ping -h 127.0.0.1 --silent
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
 
   # ========================================================
   # POSTGRESQL 9.6 - GEOPORTAL / POSTGIS
@@ -230,6 +270,10 @@ volumes:
 
   rails7_bundle:
 
+  ruby34_bundle:
+    external: true
+    name: enciclovida_ruby34_bundle
+
   # PostgreSQL 9.6 existente - NO ELIMINAR.
   postgres_data:
     external: true
@@ -245,4 +289,5 @@ volumes:
   #test
   postgres17_test_data:
   mysql_test_data:
+  mysql_dev_data:
  

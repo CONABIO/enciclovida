@@ -146,7 +146,7 @@ class EspeciesController < ApplicationController
         ruta = Rails.root.join('public', 'pdfs').to_s
         fecha = Time.now.strftime("%Y%m%d%H%M%S")
         pdf = "#{ruta}/#{fecha}_#{rand(1000)}.pdf"
-        FileUtils.mkpath(ruta, :mode => 0755) unless File.exists?(ruta)
+        FileUtils.mkpath(ruta, :mode => 0755) unless File.exist?(ruta)
 
         render pdf: @especie.nombre_cientifico.parameterize,
           template: 'especies/show',

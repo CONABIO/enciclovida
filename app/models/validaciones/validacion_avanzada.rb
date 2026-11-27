@@ -183,11 +183,11 @@ class ValidacionAvanzada < Validacion
     fecha = Time.now.strftime("%Y-%m-%d")
     ruta_dir = Rails.root.join('public','descargas_resultados', fecha)
     nombre_archivo = Time.now.strftime("%Y-%m-%d_%H-%M-%S-%L") + '_taxa_EncicloVida.xlsx'
-    FileUtils.mkpath(ruta_dir, :mode => 0755) unless File.exists?(ruta_dir)
+    FileUtils.mkpath(ruta_dir, :mode => 0755) unless File.exist?(ruta_dir)
     ruta_excel = ruta_dir.join(nombre_archivo)
     xlsx.write(ruta_excel)
 
-    if File.exists? ruta_excel
+    if File.exist? ruta_excel
       excel_url = "#{CONFIG.site_url}descargas_resultados/#{fecha}/#{nombre_archivo}"
       {estatus: true, excel_url: excel_url}
     else

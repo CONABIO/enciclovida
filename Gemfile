@@ -35,7 +35,7 @@ gem 'font-awesome-rails', '4.7.0.9'
 gem 'formtastic'
 gem 'haml'
 gem 'htmlentities'
-gem 'i18n-js'
+gem 'i18n-js', '~> 3.9'
 gem 'jbuilder', '~> 2.5'
 gem 'jquery-rails'
 gem 'jquery-ui-rails'
@@ -46,11 +46,11 @@ gem 'ffi', '1.15.5'
 gem 'mail'
 gem 'mime-types'
 gem 'mini_racer', '~> 0.8.0'
-gem 'mysql2'
+gem 'mysql2', '~> 0.5.6'
 gem 'nokogiri', '>= 1.13.9', '< 2.0'
 gem 'optimist'
 gem 'httparty'
-gem 'pg'
+gem 'pg', '~> 1.5.0'
 gem 'puma', '>= 3.12.4'
 gem 'rack-contrib'
 gem 'rails-erd'
@@ -116,3 +116,6 @@ git_source(:github) do |repo_name|
   repo_name = "#{repo_name}/#{repo_name}" unless repo_name.include?("/")
   "https://github.com/#{repo_name}.git"
 end
+
+# Compatibilidad con Ruby 3.4
+gem 'csv'

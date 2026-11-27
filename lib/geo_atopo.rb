@@ -6,7 +6,7 @@ class GeoAtopo
     Rails.logger.debug "[DEBUG] - Generando los topojson con region: #{region}"
 
     ruta = Rails.root.join('public', 'topojson')
-    Dir.mkdir(ruta) unless File.exists?(ruta)
+    Dir.mkdir(ruta) unless File.exist?(ruta)
     geojson_todos = { type: 'FeatureCollection', features: [] }  # Para todos loes estados o municipios juntos
 
     Geoportal.const_get(region.camelize).campos_min.campos_geom.all.each do |reg|

@@ -84,7 +84,7 @@ class WebServices::IUCNService
   def valida_version_IUCN(archivo)
     csv_path = Rails.root.join('public', 'IUCN', archivo)
     bitacora.puts 'Nombre científico en IUCN,Categoría en IUCN,Subpoblación,Nombre en CAT,IdCAT,Estatus nombre,IdCAT válido,Nombre válido CAT,mensaje,observación RelNombreCatalogo'
-    return unless File.exists? csv_path
+    return unless File.exist? csv_path
 
     CSV.foreach(csv_path, :headers => true) do |r|
       self.row = r
@@ -160,7 +160,7 @@ class WebServices::IUCNService
   def asigna_catalogocentralizado(archivo)
     self.datos = {}
     csv_path = Rails.root.join('log', 'validacion_IUCN', archivo)
-    return unless File.exists? csv_path
+    return unless File.exist? csv_path
 
     CSV.foreach(csv_path, :headers => true) do |row|
       next if SALTA_CASOS.include?(row['observaciones'])
@@ -183,7 +183,7 @@ class WebServices::IUCNService
 
     #datos = {}
     #csv_path = Rails.root.join('public', 'IUCN', archivo)
-    #return unless File.exists? csv_path
+    #return unless File.exist? csv_path
 
     #CSV.foreach(csv_path, :headers => true) do |row|
     datos.each do |dato|  

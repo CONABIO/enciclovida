@@ -23,7 +23,7 @@ class WebserviceController < ApplicationController
                       ruta.join(nombre)
                     end
 
-          if File.exists?(archivo)
+          if File.exist?(archivo)
             res = "/topojson/#{nombre}"
             topojson[:cache] = true
           end
