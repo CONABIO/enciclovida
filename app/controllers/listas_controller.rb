@@ -108,7 +108,7 @@ class ListasController < ApplicationController
     if usuario_signed_in?
       @listas = Lista.where(:usuario_id => current_usuario.id).limit(10)
     else
-      render text: 'Para poder ver tus listas necesitas iniciar sesión'
+      render plain: 'Para poder ver tus listas necesitas iniciar sesión'
     end
   end
 

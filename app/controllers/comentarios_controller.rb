@@ -287,9 +287,9 @@ class ComentariosController < ApplicationController
     @comentario.estatus = Comentario::OCULTAR
 
     if @comentario.save
-      render text: '1'
+      render plain: '1'
     else
-      render text: '0'
+      render plain: '0'
     end
   end
 
@@ -377,7 +377,7 @@ class ComentariosController < ApplicationController
       # Tiene resultados el scrollling o peticiones de ajax
       render :partial => 'comentarios/admin'
     elsif @pagina > 1 && @comentarios.empty?  # Fin del scrolling
-      render text: ''
+      render plain: ''
     end
 
   end
@@ -386,11 +386,27 @@ class ComentariosController < ApplicationController
   # en el formato de la tabla comentarios para tener un front-end adminsitrable
   def extrae_comentarios_generales
     procesa_correos({mborigen: @folder[:inbox], mbdestino: @folder[:pendientes], delete: true})
-    render text: 'Procesados'
+    render plain: 'Procesados'
   end
 
   def show_correo
-    render text: dame_correo(params[:id]).html_part.decoded
+    correo = dame_correo(params[:id])
+
+    if correo.nil?
+      return render plain: 'Correo no encontrado', status: :not_found
+    end
+
+    if correo.html_part
+      contenido = correo.html_part.decoded
+    elsif correo.text_part
+      contenido = ERB::Util.html_escape(correo.text_part.decoded)
+    elsif !correo.multipart?
+      contenido = ERB::Util.html_escape(correo.body.decoded)
+    else
+      contenido = ''
+    end
+
+    render html: helpers.sanitize(contenido)
   end
 
   private

@@ -143,7 +143,7 @@ class Pmc::PecesController < Pmc::PmcController
 
   # PATCH/PUT /peces/1
   def update
-    if @pez.update_attributes(pez_params)
+    if @pez.update(pez_params)
       redirect_to @pez, notice: 'El Pez fue actualizado satisfactoriamente.'
     else
       render action: 'edit'
