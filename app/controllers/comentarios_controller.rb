@@ -429,7 +429,7 @@ class ComentariosController < ApplicationController
       #Rails.logger.debug "\ncorreo_nuevo.to_s: "+correo_nuevo.to_s
       correo_nuevo2 = correo_nuevo.join('|').gsub("\r","")
       #Rails.logger.debug "\ncorreo_nuevo2: "+correo_nuevo2
-      historial_correos = eval(Comentario.find(papa_inmediato).general.commentArray).join('|').gsub("\r","")
+      historial_correos = parse_comment_array(Comentario.find(papa_inmediato).general.commentArray).join('|').gsub("\r","")
       #Rails.logger.debug "\nhistorial_correos: "+historial_correos
       correo_nuevo2.slice!(historial_correos)
       #Rails.logger.debug "\ncorreo_nuevo2: "+correo_nuevo2
@@ -442,9 +442,26 @@ class ComentariosController < ApplicationController
     if comment.save
       correo.subject = correo.subject.to_s + "###[#{tiene_id ? id_original : comment.id}]###"
       comment.general.update_column(:subject, correo.subject.codifica64)
-      comment.general.update_column(:commentArray, (correo_nuevo.present? ? (correo_nuevo.to_s) : dame_textos(Nokogiri::HTML(correo.html_part.decoded.gsub("html>", "jtml>"))).to_s ))
+      textos_correo = if correo_nuevo.present?
+                        correo_nuevo
+                      else
+                        dame_textos(Nokogiri::HTML(correo.html_part.decoded.gsub("html>", "jtml>")))
+                      end
+
+      comment.general.update_column(:commentArray, textos_correo.to_json)
       EnviaCorreo.confirmacion_comentario_general(comment).deliver if !tiene_id ##para usar el mailer de calonso de confirmación
     end
+  end
+
+  # Recupera el historial de correos sin ejecutar codigo Ruby.
+  def parse_comment_array(value)
+    textos = JSON.parse(value)
+
+    unless textos.is_a?(Array) && textos.all? { |texto| texto.is_a?(String) }
+      raise ArgumentError, "CommentArray debe contener un arreglo de cadenas"
+    end
+
+    textos
   end
 
   def dame_textos html
@@ -504,7 +521,7 @@ class ComentariosController < ApplicationController
     respuesta.deliver if (Rails.env.production? || respuesta.to.first == 'albertoglezba@gmail.com' || respuesta.to.first.include?("@conabio.gob.mx"))
     copia_correo(respuesta.to_s, @folder[:sent])
     comentario.general.update_column(:subject, respuesta.subject.codifica64)
-    comentario.general.update_column(:commentArray, dame_textos(Nokogiri::HTML(respuesta_body)).to_s)
+    comentario.general.update_column(:commentArray, dame_textos(Nokogiri::HTML(respuesta_body)).to_json)
   end
 
   # Use callbacks to share common setup or constraints between actions.

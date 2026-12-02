@@ -160,20 +160,16 @@ class CategoriaTaxonomica < ActiveRecord::Base
       }
   }
 
-  def self.categorias_redis(locale=nil)
-    if locale.present? && locale == 'es'
-        cat = CATEGORIAS_OBLIGATORIAS.reverse
+  def self.categorias_redis(locale = nil)
+    if locale == 'es'
+      CATEGORIAS_OBLIGATORIAS.reverse
     else
-        cat = CATEGORIAS_REDIS
+      CATEGORIAS_REDIS.dup
     end
-
-    categorias = cat.map{|cat| "'#{cat}'"}
-    "[#{categorias.join(',')}]"
   end
 
   def self.categorias_usos_redis
-    categorias = (%w(especie) + CATEGORIAS_INFRAESPECIES).map{|cat| "'#{cat}'"}
-    "[#{categorias.join(',')}]"
+    %w(especie) + CATEGORIAS_INFRAESPECIES
   end
 
 end

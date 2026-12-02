@@ -46,7 +46,6 @@ settings = {
                         // Offset increases
                         settings.offset++;// = settings.offset + 1;
                         offset[settings.cat] = settings.offset;
-                        //eval("offset."+settings.cat + "=" + settings.offset);
                         $this.append(data);
                         $('#loading-bar-' + settings.cat).remove();
 
