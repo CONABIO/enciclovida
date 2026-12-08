@@ -4,6 +4,16 @@ class Api::Descripcion
 
   DESCRIPCIONES_ES = %w(conabio_dgcc conabio_tecnico conabio wikipedia_es iucn wikipedia_en)
   DESCRIPCIONES_ES_CIENTIFICO = %w( conabio conabio_tecnico conabio_dgcc  wikipedia_es iucn wikipedia_en  )
+  def self.proveedores_por_locale(locale)
+    case locale.to_s
+    when 'es'
+      DESCRIPCIONES_ES
+    when 'es-cientifico'
+      DESCRIPCIONES_ES_CIENTIFICO
+    else
+      DESCRIPCIONES_ES
+    end
+  end
 
   def self.clase_descripcion(descripcion)
     nombre = descripcion.to_s
@@ -28,24 +38,24 @@ class Api::Descripcion
   end
 
   def dame_descripcion
-    eval("DESCRIPCIONES_#{locale.to_s.gsub('-','_').upcase}").each do |descripcion|
+    self.class.proveedores_por_locale(locale).each do |descripcion|
       desc = self.class.clase_descripcion(descripcion)
       resp = desc.new(taxon: taxon, app: app).dame_descripcion
-      return { api: descripcion, descripcion: app ? resp.to_s.quita_enlaces : resp } if resp
+
+      return {
+        api: descripcion,
+        descripcion: app ? resp.to_s.quita_enlaces : resp
+      } if resp
     end
 
     nil
   end
 
   def self.opciones_select
-    opciones = []
-
-    eval("DESCRIPCIONES_#{I18n.locale.to_s.gsub('-','_').upcase}").each do |descripcion|
+    proveedores_por_locale(I18n.locale).map do |descripcion|
       desc = clase_descripcion(descripcion)
-      opciones << [desc.new.nombre, descripcion]
+      [desc.new.nombre, descripcion]
     end
-
-    opciones
   end
 
   private

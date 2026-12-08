@@ -43,49 +43,54 @@ Arachnida Insecta Mollusca Crustacea Annelida Myriapoda Echinodermata Cnidaria P
 
   # Para el select de usos
   def uso
-    if params[:uso].present? && params[:uso].any?
-      self.taxones = taxones.left_joins(:catalogos)
-      niveles = []
-
-      params[:uso].each_with_index do |uso, i|
-        uso.split('-').each_with_index do |val,index|
-
-          if val.to_i == 0  # cuando el nivel es 0 quiere decir que ya termino de iterar
-            niveles[i] = niveles[i].join(' AND ')
-            break
-          end
-
-          niveles[i] = [] unless niveles[i].present?
-          niveles[i] << "#{Catalogo.table_name}.#{Catalogo.attribute_alias("nivel#{index+1}")}=#{val}"
-        end
-      end
-
-      self.taxones = taxones.where(niveles.join(' OR '))
-    end
+    filtra_niveles_catalogo(params[:uso])
   end
 
   # Para el select de formas de crecimiento
   def formas_crecimiento
-    if params[:forma].present? && params[:forma].any?
-      self.taxones = taxones.left_joins(:catalogos)
-      niveles = []
+    filtra_niveles_catalogo(params[:forma])
+  end
 
-      params[:forma].each_with_index do |uso, i|
-        uso.split('-').each_with_index do |val,index|
+  # Construye filtros jerarquicos mediante consultas parametrizadas
+  def filtra_niveles_catalogo(valores)
+    return if valores.blank?
 
-          if val.to_i == 0  # Arma el query con la forma de crecimiento
-            niveles[i] = niveles[i].join(' AND ')
-            break
-          end
+    unless valores.is_a?(Array)
+      self.taxones = taxones.none
+      return
+    end
 
-          niveles[i] = [] unless niveles[i].present?
-          niveles[i] << "#{Catalogo.table_name}.#{Catalogo.attribute_alias("nivel#{index+1}")}=#{val}"
-        end
+    condiciones = []
+    argumentos = []
+
+    valores.each do |valor|
+      unless valor.is_a?(String) && valor.match?(/\A[0-9]+(?:-[0-9]+){0,6}\z/)
+        self.taxones = taxones.none
+        return
       end
 
-      self.taxones = taxones.where(niveles.join(' OR '))      
+      niveles = valor.split('-').map(&:to_i)
+      niveles = niveles.take_while(&:positive?)
+
+      if niveles.empty?
+        self.taxones = taxones.none
+        return
+      end
+
+      filtros = niveles.each_with_index.map do |nivel, indice|
+        columna = Catalogo.attribute_alias("nivel#{indice + 1}")
+        argumentos << nivel
+        "#{Catalogo.table_name}.#{columna} = ?"
+      end
+
+      condiciones << "(#{filtros.join(' AND ')})"
     end
+
+    self.taxones = taxones.left_joins(:catalogos)
+                         .where(condiciones.join(' OR '), *argumentos)
   end
+
+  private :filtra_niveles_catalogo
 
   # Para el select de ambiente
   def ambiente
@@ -123,7 +128,7 @@ Arachnida Insecta Mollusca Crustacea Annelida Myriapoda Echinodermata Cnidaria P
                              end
 
     # Extraer los taxones en hash
-    self.taxones = taxones.conteo_estadisticas(estadisticas_a_mostrar.join(','), conteo)
+    self.taxones = taxones.conteo_estadisticas(estadisticas_a_mostrar, conteo)
     resultados = taxones.select('estadistica_id, descripcion_estadistica, COUNT(estadistica_id) AS conteo').group(:estadistica_id, :descripcion_estadistica)
 
     self.estadisticas = resultados.map{ |e| { e.estadistica_id => { nombre_estadistica: e.descripcion_estadistica, conteo: e.conteo }}}

@@ -12,7 +12,7 @@ class Api::Conabio < Api::Descripcion
 
 def dame_descripcion
   DESCRIPCIONES.each do |descripcion|
-    desc = eval("Api::#{descripcion.camelize}")
+    desc = { 'conabio_plinian' => Api::ConabioPlinian, 'conabio_xml' => Api::ConabioXml }.fetch(descripcion)
     resp = desc.new(taxon: taxon).dame_descripcion
 
     Rails.logger.debug "RESP de #{descripcion}: #{resp.inspect}"

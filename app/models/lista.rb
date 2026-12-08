@@ -48,26 +48,55 @@ class Lista < ActiveRecord::Base
   # El orden absoluto de las columnas en el excel
   COLUMNAS_ORDEN = %w(nombre_cientifico x_nombres_comunes x_categoria_taxonomica x_estatus x_tipo_distribucion x_usos x_ambiente x_num_reg x_nombre_comun_principal) + COLUMNAS_RIESGO_COMERCIO + COLUMNAS_CONSERVACION + COLUMNAS_CATEGORIAS_PRINCIPALES + %w(x_bibliografia x_url_ev x_idcat) 
 
-  def after_initialize(opts)
-    self.taxones = []
-    self.columnas_array = []
+  after_initialize :inicializa_atributos
+
+  def inicializa_atributos
+    self.taxones ||= []
+    self.columnas_array ||= []
   end
 
   # Crea el csv con los datos
   def to_csv(options = {})
-    CSV.generate(options) do |csv|
+    columnas_csv = self.class.valida_columnas!(columnas.to_s.split(','))
+
+    CSV.generate(**options) do |csv|
       csv << nombres_columnas
       datos # Completa los datos de los taxones por medio del ID
 
       taxones.each do |taxon|
         datos_taxon = []
 
-        columnas.split(',').each do |col|
-          datos_taxon << eval("taxon.#{col}")
+        columnas_csv.each do |col|
+          datos_taxon << taxon.public_send(col)
         end
         csv << datos_taxon
       end
     end
+  end
+
+  def self.columnas_permitidas
+    (
+      COLUMNAS_DEFAULT +
+      COLUMNAS_BASICAS +
+      COLUMNAS_ORDEN +
+      COLUMNAS_PROVEEDORES +
+      COLUMNAS_GEODATOS +
+      COLUMNAS_FOTOS +
+      COLUMNAS_CONSERVACION +
+      COLUMNAS_RIESGO_COMERCIO +
+      columnas_categorias
+    ).uniq
+  end
+
+  def self.valida_columnas!(columnas)
+    permitidas = columnas_permitidas
+    invalidas = columnas - permitidas
+
+    if invalidas.any?
+      raise ArgumentError, "Columnas no permitidas: #{invalidas.join(', ')}"
+    end
+
+    columnas
   end
 
   # Para crear el excel con los datos
@@ -94,6 +123,7 @@ class Lista < ActiveRecord::Base
 
     # Elimina las 3 primeras, para que no trate de evaluarlas mas abajo
     cols.slice!(0..2) if validacion
+    self.class.valida_columnas!(cols)
 
     if es_busqueda  # Busqueda basica o avanzada
       self.taxones_query_orig = Especie.find_by_sql(opts[:busqueda])
@@ -272,7 +302,15 @@ end
     return [] unless cadena_especies.present?
 
     # Por default muestra todos
-    Especie.caso_rango_valores('especies.id',cadena_especies).order('nombre_cientifico ASC').limit(opc[:limit] ||= 300000).each do |taxon|
+    ids = cadena_especies.to_s.split(',', -1).map(&:strip)
+
+    unless ids.all? { |id| id.match?(/\A[0-9]+\z/) }
+      raise ArgumentError, 'La lista contiene identificadores invalidos'
+    end
+
+    ids = ids.map(&:to_i).uniq
+
+    Especie.where(id: ids).order(nombre_cientifico: :asc).limit(opc[:limit] ||= 300000).each do |taxon|
       self.taxon = taxon
       asigna_datos
       self.taxones << taxon
@@ -552,7 +590,8 @@ end
             begin
               x_categoria = 'x_' << ancestros_hash[ancestro][:categoria].estandariza
               # Asigna la categoria taxonomica de acuerdo al ancestro
-              eval("self.taxon.#{x_categoria} = \"#{ancestros_hash[ancestro][:nombre_cientifico]}\"")  
+              next unless self.class.columnas_categorias.include?(x_categoria)
+              self.taxon.public_send("#{x_categoria}=", ancestros_hash[ancestro][:nombre_cientifico])
             rescue
               next
             end
@@ -621,8 +660,11 @@ end
               columnas.split(',') if columnas.present?
             end 
 
-    if !validacion
-      self.columnas_array = COLUMNAS_ORDEN & cols
+    unless validacion
+      cols = self.class.valida_columnas!(Array(cols))
+      ordenadas = COLUMNAS_ORDEN & cols
+
+      self.columnas_array = ordenadas + (cols - ordenadas)
     end
   end
 

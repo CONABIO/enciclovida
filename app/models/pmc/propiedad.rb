@@ -48,7 +48,7 @@ class Pmc::Propiedad < ActiveRecord::Base
   end
 
   def self.catalogo
-    resp = Rails.cache.fetch('propiedades_catalogo', expires_in: eval(CONFIG.cache.peces.catalogos)) do
+    resp = Rails.cache.fetch('propiedades_catalogo', expires_in: DuracionCache.parse(CONFIG.cache.peces.catalogos)) do
       grouped_options = {}
 
       Pmc::Propiedad.all.each do |prop|

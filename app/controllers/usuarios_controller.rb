@@ -91,7 +91,7 @@ class UsuariosController < ApplicationController
   private
   # Use callbacks to share common setup or constraints between actions.
   def set_usuario
-    @usuario_completo = Usuario.join_userRolEspeciesCategoriasContenido.where("usuarios.id = #{params[:id]}")
+    @usuario_completo = Usuario.join_userRolEspeciesCategoriasContenido.where("usuarios.id = ?", params[:id])
     @usuario = @usuario_completo.first
   end
 

@@ -126,7 +126,7 @@ class ListasController < ApplicationController
                'Debes seleccionar por lo menos una lista y un taxon para poder incluirlo.'
              end
 
-    redirect_to :back, :notice => notice
+    redirect_back fallback_location: listas_path, notice: notice
   end
 
   # Aniade todos los taxones que salieron en el query

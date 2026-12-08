@@ -157,7 +157,7 @@ class ValidacionAvanzada < Validacion
       h.each do |seccion,datos|
         datos.each do |campo, dato|
           # Para la cabecera, asigna tambien el color correspondiente, de acuerdo a la seccion
-          sheet_p.add_cell(0,columna,campo).change_fill(eval(seccion.to_s.upcase)) if fila == 1
+          sheet_p.add_cell(0,columna,campo).change_fill({ resumen: RESUMEN, correcciones: CORRECCIONES, validacion_interna: VALIDACION_INTERNA, informacion_orig: INFORMACION_ORIG }.fetch(seccion.to_s.downcase.to_sym)) if fila == 1
 
           # Para los datos abajo de la cabecera
           if dato.class == String
@@ -259,7 +259,10 @@ class ValidacionAvanzada < Validacion
           end
 
         else
-          correcciones_hash["SCAT_Correccion#{campo.capitalize}"] = eval("taxon.x_#{campo}").try(:downcase) == fila[campo].try(:downcase) ? nil : eval("taxon.x_#{campo}")
+          permitidos = (COLUMNAS_OPCIONALES.keys + COLUMNAS_OBLIGATORIAS.keys).map(&:to_s)
+          next unless permitidos.include?(campo.to_s)
+          dato = taxon.public_send("x_#{campo}")
+          correcciones_hash["SCAT_Correccion#{campo.capitalize}"] = dato.try(:downcase) == fila[campo].try(:downcase) ? nil : dato
         end
 
       else

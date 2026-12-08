@@ -56,7 +56,7 @@ class ApplicationController < ActionController::Base
 
   # TODO: las consultas pasarlas a json para que con el cache no vuelva a ocupar la base
   def cache_filtros_ev
-    @filtros = Rails.cache.fetch("filtros_ev", expires_in: eval(CONFIG.cache.filtros_ev)) do
+    @filtros = Rails.cache.fetch("filtros_ev", expires_in: DuracionCache.parse(CONFIG.cache.filtros_ev)) do
       
       anim = Especie.select_grupos_iconicos.where(nombre_cientifico: Busqueda::GRUPOS_ANIMALES)
       animales = []

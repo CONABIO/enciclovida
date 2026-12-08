@@ -14,13 +14,7 @@ class NombreComun < ActiveRecord::Base
 
   has_many :nombres_regiones, class_name: 'NombreRegion', foreign_key: 'IdNomComun', primary_key: 'IdNomComun'
   has_many :especies, through: :nombres_regiones, source: :especie
-  scope :caso_insensitivo, ->(columna, valor) { where("LOWER(#{columna}) LIKE LOWER('%#{valor}%')") }
-  scope :caso_empieza_con, ->(columna, valor) { where("#{columna} LIKE '#{valor}%'") }
-  scope :caso_sensitivo, ->(columna, valor) { where("#{columna}='#{valor}'") }
-  scope :caso_termina_con, ->(columna, valor) { where("#{columna} LIKE '%#{valor}'") }
-  scope :caso_fecha, ->(columna, valor) { where("CAST(#{columna} AS TEXT) LIKE '%#{valor}%'") }
-  scope :caso_rango_valores, ->(columna, rangos) { where("#{columna} IN (#{rangos})") }
-  scope :caso_nombre_comun_y_cientifico, ->(nombre) { where("LOWER(nombre_comun) LIKE LOWER('%#{nombre}%') OR LOWER(nombre_cientifico) LIKE LOWER('%#{nombre}%')") }
+  scope :caso_nombre_comun_y_cientifico, ->(nombre) { where("LOWER(nombre_comun) LIKE LOWER(?) OR LOWER(nombre_cientifico) LIKE LOWER(?)", "%#{nombre}%", "%#{nombre}%") }
   scope :especies_join, ->(join_type='LEFT') { joins("#{join_type} JOIN nombres_regiones ON nombres_regiones.nombre_comun_id=nombres_comunes.id").
       joins("#{join_type} JOIN especies ON especies.id=nombres_regiones.especie_id") }
   scope :categoria_taxonomica_join, ->(join_type='LEFT') { joins("#{join_type} JOIN categorias_taxonomicas ON categorias_taxonomicas.id=especies.categoria_taxonomica_id") }

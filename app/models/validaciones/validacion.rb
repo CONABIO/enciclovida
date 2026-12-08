@@ -56,11 +56,11 @@ class Validacion
       nombres = I18n.transliterate(nombre_cientifico.limpia.limpiar.limpia_sql.downcase).split(' ')
 
       taxones = if nombres.length == 2  # Especie
-                  Especie.solo_publicos.where("LOWER(#{Especie.attribute_alias(:nombre_cientifico)}) LIKE '#{nombres[0]} % #{nombres[1]}'")
+                  Especie.solo_publicos.where("LOWER(#{Especie.attribute_alias(:nombre_cientifico)}) LIKE ?", "#{nombres[0]} % #{nombres[1]}")
                 elsif nombres.length == 3  # Infraespecie
-                  Especie.solo_publicos.where("LOWER(#{Especie.attribute_alias(:nombre_cientifico)}) LIKE '#{nombres[0]}%#{nombres[1]}%#{nombres[2]}'")
+                  Especie.solo_publicos.where("LOWER(#{Especie.attribute_alias(:nombre_cientifico)}) LIKE ?", "#{nombres[0]}%#{nombres[1]}%#{nombres[2]}")
                 elsif nombres.length == 1 # Genero o superior
-                  Especie.solo_publicos.where("LOWER(#{Especie.attribute_alias(:nombre_cientifico)}) LIKE '#{nombres[0]}'")
+                  Especie.solo_publicos.where("LOWER(#{Especie.attribute_alias(:nombre_cientifico)}) LIKE ?", "#{nombres[0]}")
                 end
 
       if taxones.present? && taxones.length == 1  # Caso mas sencillo

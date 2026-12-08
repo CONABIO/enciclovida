@@ -332,13 +332,21 @@ class ComentariosController < ApplicationController
       # Comentarios totales
       @totales = consulta.count(:all)
 
-      # Para ordenar por created_at, nombre_cientifico o ambos
-      if params[:created_at].present? && params[:nombre_cientifico].present?
-        consulta = consulta.order("#{Especie.attribute_alias(:nombre_cientifico)} #{params[:nombre_cientifico]}, comentarios.created_at #{params[:created_at]}")
-      elsif params[:created_at].present?
-        consulta = consulta.order("comentarios.created_at #{params[:created_at]}")
-      elsif params[:nombre_cientifico].present?
-        consulta = consulta.order("#{Especie.attribute_alias(:nombre_cientifico)} #{params[:nombre_cientifico]}")
+      # Validar las direcciones de ordenamiento
+      direcciones = %w[ASC DESC]
+
+      orden_fecha = params[:created_at].to_s.upcase
+      orden_nombre = params[:nombre_cientifico].to_s.upcase
+
+      orden_fecha = nil unless direcciones.include?(orden_fecha)
+      orden_nombre = nil unless direcciones.include?(orden_nombre)
+
+      if orden_fecha && orden_nombre
+        consulta = consulta.order("#{Especie.attribute_alias(:nombre_cientifico)} #{orden_nombre}, comentarios.created_at #{orden_fecha}")
+      elsif orden_fecha
+        consulta = consulta.order("comentarios.created_at #{orden_fecha}")
+      elsif orden_nombre
+        consulta = consulta.order("#{Especie.attribute_alias(:nombre_cientifico)} #{orden_nombre}")
       else
         consulta = consulta.order('comentarios.created_at DESC')
       end

@@ -2,7 +2,6 @@ module BusquedasHelper
 
   # Opciones default para el bootstrap-select plugin
   @@opciones = { class: 'selectpicker form-control form-group', 'data-live-search-normalize': true, 'data-live-search': true, 'data-selected-text-format': 'count', 'data-select-all-text': 'Todos', 'data-deselect-all-text': 'Ninguno', 'data-actions-box': true, 'data-none-results-text': 'Sin resultados para {0}', 'data-count-selected-text': '{0} seleccionados', title: '- - Selecciona - -', multiple: true, 'data-sanitize': false }
-  @@html = ''
 
   # REVISADO: Filtros para los grupos icónicos en la búsqueda avanzada vista general
   def radioGruposIconicos(resultados = false)
@@ -203,33 +202,33 @@ end
   # Despliega el checklist
   def generaChecklist(taxon)
 
-    @@html = ''
+    html_checklist = +''
     nombre_cientifico = "<text class='f-nom-cientifico-checklist'>#{link_to(taxon.nombre_cientifico, especie_url(taxon), target: :_blank)}</text>"
 
     unless taxon.especie_o_inferior?
       cat = taxon.nombre_categoria_taxonomica
-      @@html << "<text class='f-categoria-taxonomica-checklist'>#{cat}</text> #{nombre_cientifico}"
-      @@html << " #{taxon.nombre_autoridad}"
+      html_checklist << "<text class='f-categoria-taxonomica-checklist'>#{ERB::Util.html_escape(cat)}</text> #{nombre_cientifico}"
+      html_checklist << " #{ERB::Util.html_escape(taxon.nombre_autoridad)}"
     else
-      @@html << nombre_cientifico
-      @@html << " #{taxon.nombre_autoridad}"
-      bibliografiaNombreChecklist(taxon)
+      html_checklist << nombre_cientifico
+      html_checklist << " #{ERB::Util.html_escape(taxon.nombre_autoridad)}"
+      bibliografiaNombreChecklist(taxon, html_checklist)
 
-      @@html << '<div>'
-      huesped_hospedero = sinonimosBasonimoChecklist(taxon)
-      cats_riesgo = catalogoEspecieChecklist(taxon)
-      distribucionChecklist(taxon)
-      nombresComunesChecklist(taxon)
-      @@html << huesped_hospedero if huesped_hospedero.present?
-      @@html << cats_riesgo if cats_riesgo.present?
-      @@html << '</div>'
+      html_checklist << '<div>'
+      huesped_hospedero = sinonimosBasonimoChecklist(taxon, html_checklist)
+      cats_riesgo = catalogoEspecieChecklist(taxon, html_checklist)
+      distribucionChecklist(taxon, true, html_checklist)
+      nombresComunesChecklist(taxon, html_checklist)
+      html_checklist << huesped_hospedero if huesped_hospedero.present?
+      html_checklist << cats_riesgo if cats_riesgo.present?
+      html_checklist << '</div>'
     end
 
-    @@html
+    html_checklist
   end
 
   # Devuelve los nombres comunes agrupados por lengua, solo de catalogos
-  def nombresComunesChecklist(taxon)
+  def nombresComunesChecklist(taxon, html_checklist)
     return unless params[:f_desc].present?
     return unless params[:f_desc].include?('x_nombres_comunes')
 
@@ -240,15 +239,15 @@ end
     nombres_completos = []
     nombres.each do |hash_nombres|
       lengua = hash_nombres.keys.first
-      nombres_completos << "<span>#{hash_nombres[lengua].uniq.sort.join(', ')} <sub>(#{lengua})</sub></span>"
+      nombres_completos << "<span>#{ERB::Util.html_escape(hash_nombres[lengua].uniq.sort.join(', '))} <sub>(#{ERB::Util.html_escape(lengua)})</sub></span>"
     end
 
     html << nombres_completos.join('; ') + '.' if nombres_completos.any?
-    @@html << "<p class='m-0'>#{html}</p>"
+    html_checklist << "<p class='m-0'>#{html}</p>"
   end
 
   # Devuelve una lista de sinónimos y basónimos
-  def sinonimosBasonimoChecklist(taxon)
+  def sinonimosBasonimoChecklist(taxon, html_checklist)
     sinonimos_basonimo = {sinonimos: [], basonimo: [], hospedero: [], parasito: []}
 
     estatus_permitidos = []
@@ -268,7 +267,7 @@ end
       next unless estatus_permitidos.include?(estatus.estatus_id)
       next unless taxon_estatus = estatus.especie
 
-      nombre_cientifico = "<text class='f-sinonimo-basonimo-checklist'>#{taxon_estatus.nombre_cientifico}</text> #{taxon_estatus.nombre_autoridad}"
+      nombre_cientifico = "<text class='f-sinonimo-basonimo-checklist'>#{ERB::Util.html_escape(taxon_estatus.nombre_cientifico)}</text> #{ERB::Util.html_escape(taxon_estatus.nombre_autoridad)}"
 
       case estatus.estatus_id
       when 1
@@ -276,14 +275,14 @@ end
       when 2
         sinonimos_basonimo[:basonimo] << nombre_cientifico
       when 7
-        nombre_cientifico = "<text class='f-nom-cientifico-checklist'>#{taxon_estatus.nombre_cientifico}</text>"
+        nombre_cientifico = "<text class='f-nom-cientifico-checklist'>#{ERB::Util.html_escape(taxon_estatus.nombre_cientifico)}</text>"
         regiones = distribucionChecklist(taxon_estatus, false)
 
         if regiones.present? && regiones.any?
           if taxon.ancestry_ascendente_directo.include?(',213407,')  # Chordata equivale a parásito
-            sinonimos_basonimo[:parasito] << "#{nombre_cientifico} <sub>(#{regiones.join(', ')})</sub>"
+            sinonimos_basonimo[:parasito] << "#{nombre_cientifico} <sub>(#{ERB::Util.html_escape(regiones.join(', '))})</sub>"
           elsif taxon.ancestry_ascendente_directo.include?(',132386,') || taxon.ancestry_ascendente_directo.include?(',132387,')  # Acantocephala o Platyhelminthes equivale a hospedero
-            sinonimos_basonimo[:hospedero] << "#{nombre_cientifico} <sub>(#{regiones.join(', ')})</sub>"
+            sinonimos_basonimo[:hospedero] << "#{nombre_cientifico} <sub>(#{ERB::Util.html_escape(regiones.join(', '))})</sub>"
           end
         else
           if taxon.ancestry_ascendente_directo.include?(',213407,')  # Chrodata equivale a parásito
@@ -296,11 +295,11 @@ end
     end
 
     if sinonimos_basonimo[:basonimo].any?
-      @@html << "<p class='m-0'><label class='etiqueta-checklist'>Basónimo:</label> #{sinonimos_basonimo[:basonimo].join('; ')}</p>"
+      html_checklist << "<p class='m-0'><label class='etiqueta-checklist'>Basónimo:</label> #{sinonimos_basonimo[:basonimo].join('; ')}</p>"
     end
 
     if sinonimos_basonimo[:sinonimos].any?
-      @@html << "<p class='m-0'><label class='etiqueta-checklist'>Sinónimo(s):</label> #{sinonimos_basonimo[:sinonimos].join('; ')}</p>"
+      html_checklist << "<p class='m-0'><label class='etiqueta-checklist'>Sinónimo(s):</label> #{sinonimos_basonimo[:sinonimos].join('; ')}</p>"
     end
 
     huesped_hospedero = if sinonimos_basonimo[:parasito].any?
@@ -320,7 +319,7 @@ end
   end
 
   # Regresa todas las relaciones del catalogo de especies, incluye especies en riesgo
-  def catalogoEspecieChecklist(taxon)
+  def catalogoEspecieChecklist(taxon, html_checklist)
     catalogos_permitidos = []
     res = { catalogos: [], riesgo: { 'NOM-059-SEMARNAT 2010' => [], 'IUCN' => [], 'CITES' => [] } }
 
@@ -355,7 +354,7 @@ end
     end
 
     if res[:catalogos].any?
-      @@html << "<p class='etiqueta-checklist m-0'>#{res[:catalogos].join(', ')}</p>"
+      html_checklist << "<p class='etiqueta-checklist m-0'>#{ERB::Util.html_escape(res[:catalogos].join(', '))}</p>"
     end
 
     cats = []
@@ -364,20 +363,20 @@ end
       cats << "#{k}: #{v.join(',')}"
     end
 
-    cats.any? ? "<p class='f-categorias-riesgo-checklist text-right m-0'>#{cats.join('; ')}</p>" : nil
+    cats.any? ? "<p class='f-categorias-riesgo-checklist text-right m-0'>#{ERB::Util.html_escape(cats.join('; '))}</p>" : nil
   end
 
-  def distribucionChecklist(taxon, seccion=true)
+  def distribucionChecklist(taxon, seccion=true, html_checklist=nil)
     return unless params[:f_desc].present?
     return unless params[:f_desc].include?('x_distribucion') || params[:f_desc].include?('x_interaccion')
 
     regiones = taxon.regiones.map{ |r| t("estados_siglas.#{r.nombre_region.estandariza}") if r.tipo_region_id == 2 }.flatten.compact.sort
     return regiones unless seccion
-    @@html << "<p class='m-0'><label class='etiqueta-checklist'>Distribución en México:</label> #{regiones.join(', ')}</p>" if regiones.any?
+    html_checklist << "<p class='m-0'><label class='etiqueta-checklist'>Distribución en México:</label> #{ERB::Util.html_escape(regiones.join(', '))}</p>" if regiones.any?
   end
 
   # Va imprimiendo los numeros de las bibliografias de los nombres cientificos
-  def bibliografiaNombreChecklist(taxon)
+  def bibliografiaNombreChecklist(taxon, html_checklist)
     return unless params[:f_desc].present?
     return unless params[:f_desc].include?('x_bibliografia')
     referencias = []
@@ -391,7 +390,7 @@ end
       end
     end
 
-    @@html << " <sup><strong>[#{referencias.sort.map{ |r| link_to(r,"#biblio-checklist-#{r}", target: :_self) }.join(',')}]</strong></sup>" if referencias.any?
+    html_checklist << " <sup><strong>[#{referencias.sort.map{ |r| link_to(r,"#biblio-checklist-#{r}", target: :_self) }.join(',')}]</strong></sup>" if referencias.any?
   end
 
   # Imprime las bibliografias al final
@@ -403,7 +402,7 @@ end
     html = "<h5 class='etiqueta-checklist'>Bibliografía</h5>"
 
     @bibliografias.each_with_index do |bibliografia, indice|
-      html << "<p id='biblio-checklist-#{indice+1}'>#{bibliografia} <sup><strong>[#{indice+1}]</strong></sup></p>"
+      html << "<p id='biblio-checklist-#{indice+1}'>#{ERB::Util.html_escape(bibliografia)} <sup><strong>[#{indice+1}]</strong></sup></p>"
     end
 
     html.html_safe

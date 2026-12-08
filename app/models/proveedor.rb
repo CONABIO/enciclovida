@@ -35,7 +35,7 @@ def ficha_naturalista_api_nodejs
     return
   end
 
-  resultado = Rails.cache.fetch(cache_key, expires_in: eval(CONFIG.cache.ficha_naturalista)) do
+  resultado = Rails.cache.fetch(cache_key, expires_in: DuracionCache.parse(CONFIG.cache.ficha_naturalista)) do
 
     if naturalista_id.blank?
       t = especie

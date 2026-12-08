@@ -40,7 +40,7 @@ class Pmc::Criterio < ActiveRecord::Base
       resp
 
     else
-      resp = Rails.cache.fetch('criterios_catalogo', expires_in: eval(CONFIG.cache.peces.catalogos)) do
+      resp = Rails.cache.fetch('criterios_catalogo', expires_in: DuracionCache.parse(CONFIG.cache.peces.catalogos)) do
         grouped_options = {}
 
         Pmc::Criterio.select(:id, :propiedad_id).group(:propiedad_id).each do |c|
@@ -78,7 +78,7 @@ class Pmc::Criterio < ActiveRecord::Base
 
   def self.dame_filtros
 
-    filtros = Rails.cache.fetch('filtros_peces', expires_in: eval(CONFIG.cache.peces.filtros)) do
+    filtros = Rails.cache.fetch('filtros_peces', expires_in: DuracionCache.parse(CONFIG.cache.peces.filtros)) do
       {
           grupos: Pmc::Propiedad.grupos_conabio,
           zonas: Pmc::Propiedad.zonas,

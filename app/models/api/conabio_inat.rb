@@ -12,7 +12,7 @@ class Api::ConabioInat < Api::Conabio
 
   def dame_descripcion
     DESCRIPCIONES.each do |descripcion|
-      desc = eval("Api::#{descripcion.camelize}")
+      desc = { 'conabio_plinian' => Api::ConabioPlinian, 'conabio_dgcc' => Api::ConabioDgcc }.fetch(descripcion)
       resp = desc.new(taxon: taxon).dame_descripcion
       return resp if resp
     end

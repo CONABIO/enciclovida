@@ -48,10 +48,10 @@ class Pmc::PecesController < Pmc::PmcController
 
     # Filtros globales
     @peces = @peces.where("peces_propiedades.propiedad_id = ?", params[:grupos]) if params[:grupos].present?
-    @peces = @peces.where("criterios.id IN (#{params[:tipo_capturas].join(',')})") if params[:tipo_capturas].present?
-    @peces = @peces.where("criterios.id IN (#{params[:tipo_vedas].join(',')})") if params[:tipo_vedas].present?
-    @peces = @peces.where("criterios.id IN (#{params[:procedencias].join(',')})") if params[:procedencias].present?
-    @peces = @peces.where("criterios.id IN (#{params[:cnp].join(',')})") if params[:cnp].present?
+    @peces = @peces.where("criterios.id IN (?)", params[:tipo_capturas]) if params[:tipo_capturas].present?
+    @peces = @peces.where("criterios.id IN (?)", params[:tipo_vedas]) if params[:tipo_vedas].present?
+    @peces = @peces.where("criterios.id IN (?)", params[:procedencias]) if params[:procedencias].present?
+    @peces = @peces.where("criterios.id IN (?)", params[:cnp]) if params[:cnp].present?
 
     # Para tomar las categorias de riesgo de catalogos
     @peces = @peces.left_joins(:especies_catalogos).where("#{EspecieCatalogo.table_name}.#{EspecieCatalogo.attribute_alias(:catalogo_id)} IN (?)", params[:edo_cons]) if params[:edo_cons].present?
@@ -59,7 +59,7 @@ class Pmc::PecesController < Pmc::PmcController
     # Filtro de grupo iconico
     if params[:grupos_iconicos].present? && params[:grupos_iconicos].any?
       ids = params[:grupos_iconicos].map{ |id| ",#{id}," }
-      @peces = @peces.where("#{Especie.table_name}.#{Especie.attribute_alias(:ancestry_ascendente_directo)} REGEXP '#{ids.join('|')}'")
+      @peces = @peces.where("#{Especie.table_name}.#{Especie.attribute_alias(:ancestry_ascendente_directo)} REGEXP ?", ids.join('|'))
     end
 
     # La asigno aqui para que se encuentre más abajo
@@ -74,7 +74,7 @@ class Pmc::PecesController < Pmc::PmcController
     # Filtros del SEMAFORO de RECOMENDACIÓN
     if recomendacion.present? && params[:zonas].present?
       regexp = dame_regexp_zonas(zonas: params[:zonas], color_seleccionado: "[#{recomendacion.join('')}]")
-      @peces = @peces.where("valor_zonas REGEXP '#{regexp}'")
+      @peces = @peces.where("valor_zonas REGEXP ?", regexp)
     elsif recomendacion.present?
       # Selecciono el valor de sin datos
       if recomendacion.include?('sn')
@@ -82,10 +82,10 @@ class Pmc::PecesController < Pmc::PmcController
       else # Cualquier otra combinacion
         rec = recomendacion.map{ |r| r.split('') }.join('|')
       end
-      @peces = @peces.where("valor_zonas REGEXP '#{rec}'")
+      @peces = @peces.where("valor_zonas REGEXP ?", rec)
     elsif params[:zonas].present?
       regexp = dame_regexp_zonas(zonas: params[:zonas])
-      @peces = @peces.where("valor_zonas REGEXP '#{regexp}'")
+      @peces = @peces.where("valor_zonas REGEXP ?", regexp)
     end
 
     respond_to do |format|

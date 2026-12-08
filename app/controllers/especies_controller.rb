@@ -24,7 +24,7 @@ class EspeciesController < ApplicationController
                           :cambia_id_naturalista, :dame_nombre_con_formato, :noticias, :resumen_wikipedia, :descripcion_iucn]
 
   # Pone en cache el webservice que carga por default
-  caches_action :descripcion, :expires_in => eval(CONFIG.cache.fichas), :cache_path => Proc.new { |c| "especies/#{c.params[:id]}/#{c.params[:from]}" }, :if => :params_from_conabio_present?
+  caches_action :descripcion, :expires_in => DuracionCache.parse(CONFIG.cache.fichas), :cache_path => Proc.new { |c| "especies/#{c.params[:id]}/#{c.params[:from]}" }, :if => :params_from_conabio_present?
 
   #descarga de mapas
   def descarga_mapa
@@ -751,7 +751,7 @@ end
   def asigna_variables_descripcion(app=false)
     if params[:from].present?
       begin
-        desc = eval("Api::#{params[:from].camelize}")
+        desc = Api::Descripcion.clase_descripcion(params[:from])
         @descripcion = desc.new(taxon: @especie, app: app).dame_descripcion
         @api = params[:from]
       rescue => e
@@ -905,20 +905,6 @@ end
     end
   end
 
-  def tipoDeBusqueda(tipo, columna, valor)
-    case tipo.to_i
-    when 1
-      "caso_insensitivo('#{columna}', '#{valor}')"
-    when 2
-      "caso_empieza_con('#{columna}', '#{valor}')"
-    when 3
-      "caso_sensitivo('#{columna}', '#{valor}')"
-    when 4
-      "caso_termina_con('#{columna}', '#{valor}')"
-    when 5
-      "caso_rango_valores('#{columna}', \"#{valor}\")"
-    end
-  end
 
   # Este método es necesario para ver params antes de que se inicialice dicha variable (caches_action corre antes q eso)
   def params_from_conabio_present?

@@ -65,7 +65,7 @@ class NombresComunesController < ApplicationController
     referencia = NombreComun.all.order('nombre_comun ASC')
     @q = params[:q].to_s
     if @q.present?
-      nombresComunes = referencia.select(:nombre_comun).where("lower_unaccent(nombre_comun) LIKE lower_unaccent('%#{@q}%')")
+      nombresComunes = referencia.select(:nombre_comun).where("lower_unaccent(nombre_comun) LIKE lower_unaccent(?)", "%#{@q}%")
     end
     @nombresComunes=''
     #@nombresComunes.page(params[:page])

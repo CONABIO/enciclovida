@@ -13,7 +13,7 @@ class Api::Wikipedia < Api::Descripcion
 
   def dame_descripcion_cualquiera
     DESCRIPCIONES.each do |descripcion|
-      desc = eval("Api::#{descripcion.camelize}")
+      desc = { 'wikipedia_es' => Api::WikipediaEs, 'wikipedia_en' => Api::WikipediaEn }.fetch(descripcion)
       resp = desc.new(taxon: taxon).dame_descripcion
       return resp if resp
     end
@@ -32,7 +32,7 @@ class Api::Wikipedia < Api::Descripcion
 
   def resumen_cualquiera
     DESCRIPCIONES.each do |descripcion|
-      desc = eval("Api::#{descripcion.camelize}")
+      desc = { 'wikipedia_es' => Api::WikipediaEs, 'wikipedia_en' => Api::WikipediaEn }.fetch(descripcion)
       resp = desc.new(taxon: taxon).resumen
       return resp if resp
     end

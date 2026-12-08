@@ -97,26 +97,30 @@ module CacheServices
 
   # REVISADO: Escribe un cache
   def escribe_cache(recurso, tiempo = 1.day)
-    Rails.cache.write("#{recurso}_#{id}", :expires_in => eval(tiempo).to_f, :created_at => Time.now.to_f)
+    Rails.cache.write(
+      "#{recurso}_#{id}",
+      {
+        expires_in: DuracionCache.parse(tiempo).to_f,
+        created_at: Time.current.to_f
+      }
+    )
   end
 
   # REVISADO: Verifica que el cache exista
   def existe_cache?(recurso)
-    if Rails.cache.exist?("#{recurso}_#{id}")
-      cache = Rails.cache.read("#{recurso}_#{id}")
+    cache = Rails.cache.read("#{recurso}_#{id}")
 
-      r = cache[:created_at] && cache[:expires_in]
-      return false unless r
+    return false unless cache.is_a?(Hash)
 
-      begin
-        (cache[:created_at] + cache[:expires_in]) > Time.now.to_f
-      rescue
-        false
-      end
+    creado = cache[:created_at]
+    duracion = cache[:expires_in]
 
-    else
-      false
-    end
+    return false unless creado.is_a?(Numeric)
+    return false unless duracion.is_a?(Numeric)
+    return false unless creado.finite? && duracion.finite?
+    return false if duracion.negative?
+
+    (creado + duracion) > Time.current.to_f
   end
 
   # REVISADO: Borra un cache
@@ -927,7 +931,7 @@ def guarda_redis(opc={})
 
   # Para el conteo del home
   def Especie.conteo_especies_home
-    Rails.cache.fetch("conteo_especies_home", expires_in: eval(CONFIG.cache.conteo_especies_home)) do
+    Rails.cache.fetch("conteo_especies_home", expires_in: DuracionCache.parse(CONFIG.cache.conteo_especies_home)) do
       Rails.logger.debug "Creando el cache del conteo por especies en el home ..."
       Especie.conteo_especies_publicas_validas/1000
     end    

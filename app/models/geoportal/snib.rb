@@ -12,7 +12,7 @@ class Geoportal::Snib < GeoportalAbs
   def especies
     tipo_region_a_llave_foranea
 
-    self.resp = Rails.cache.fetch("br_#{params[:tipo_region]}_#{params[:region_id]}", expires_in: eval(CONFIG.cache.busquedas_region)) do
+    self.resp = Rails.cache.fetch("br_#{params[:tipo_region]}_#{params[:region_id]}", expires_in: DuracionCache.parse(CONFIG.cache.busquedas_region)) do
       consulta_especies_por_region
     end
   end
@@ -30,7 +30,7 @@ class Geoportal::Snib < GeoportalAbs
     if campo_tipo_region.present? && params[:region_id].present? 
       self.resp = consulta_ejemplares_por_region
     else  # Lo guarda en cache cuando no escogio una region en especifico
-      self.resp = Rails.cache.fetch("br_#{params[:catalogo_id]}_#{params[:tipo_region]}_#{params[:region_id]}", expires_in: eval(CONFIG.cache.busquedas_region)) do
+      self.resp = Rails.cache.fetch("br_#{params[:catalogo_id]}_#{params[:tipo_region]}_#{params[:region_id]}", expires_in: DuracionCache.parse(CONFIG.cache.busquedas_region)) do
         consulta_ejemplares_por_region
       end
     end
@@ -175,7 +175,8 @@ class Geoportal::Snib < GeoportalAbs
     return self.resp = { estatus: true } unless params[:coleccion]
 
     colecciones = Rails.cache.fetch("br_#{params[:catalogo_id]}__")[:resultados].try(:keys)
-    existen = (colecciones & eval("COLECCION_#{params[:coleccion].upcase}")).any?
+    tipo = { 'naturalista' => COLECCION_NATURALISTA, 'snib' => COLECCION_SNIB }[params[:coleccion].to_s.downcase]
+    existen = tipo.present? && (Array(colecciones) & tipo).any?
     self.resp = { estatus: existen }
   end
 
@@ -186,7 +187,7 @@ class Geoportal::Snib < GeoportalAbs
     resultados = Geoportal::Snib.select('idnombrecatvalido, COUNT(*) AS nregistros').group(:idnombrecatvalido).order('nregistros DESC')
     
     if campo_tipo_region.present? && params[:region_id].present?
-      resultados = resultados.where("#{campo_tipo_region}=#{params[:region_id]}")
+      resultados = resultados.where("#{campo_tipo_region} = ?", params[:region_id])
     elsif campo_tipo_region.present?  # Cuando es el conteo general por alguna division politica
       resultados = resultados.where("#{campo_tipo_region} IS NOT NULL") 
     end
@@ -203,7 +204,7 @@ class Geoportal::Snib < GeoportalAbs
     resultados = Geoportal::Snib.select(:id, :latitud, :longitud, :tipocoleccion).where(idnombrecatvalido: params[:catalogo_id])
 
     if campo_tipo_region.present? && params[:region_id].present?
-      resultados = resultados.where("#{campo_tipo_region}=#{params[:region_id]}")
+      resultados = resultados.where("#{campo_tipo_region} = ?", params[:region_id])
     elsif campo_tipo_region.present?  # Cuando son los registros de alguna division politica en particular
       resultados = resultados.where("#{campo_tipo_region} IS NOT NULL") 
     end

@@ -157,29 +157,12 @@ class BusquedasController < ApplicationController
     @por_categoria = busqueda.por_categoria || []
     @taxones = busqueda.taxones
     @fuzzy_match = busqueda.fuzzy_match
-    arbol = false
 
     response.headers['x-total-entries'] = @totales.to_s if @taxones.present?
 
     respond_to do |format|
 
-      if @taxones.any? && arbol
-        # Po si requieren que se genere el checklis
-        @arboles = []
-
-        @taxones.each do | taxon|
-          # Primero hallo nombre comunes, mape unicamente el campo nombre_comun, le pego el nombre común principal (si tiene), saco los únicos y los ordeno alfabéticamente non-case
-          nombres_comunes = (taxon.nombres_comunes.map(&:nombre_comun) << taxon.adicional.nombre_comun_principal).uniq.sort_by{|w| [I18n.transliterate(w.downcase), w] unless !(w.present?)}
-          # Jalo unicamente los ancestros del taxón en cuestión
-          arbolito = Especie.datos_arbol_para_json.where("especies.id = (#{taxon.id})")[0].arbol.split('/').join(',')
-
-          # Género el árbol para cada uno de los ancestros recién obtenidos en la linea anterior de código ^
-          @arboles << (Especie.datos_arbol_para_json_2.where("especies.id in (#{arbolito})" ).order('arbol') << {"distancia" => taxon.try("distancia") || 0} << {"nombres_comunes" => nombres_comunes.compact} )
-        end
-
-        format.json { render json: @arboles.to_json }
-
-      elsif params[:solo_categoria].present? && @taxones.length > 0 && pagina == 1  # Imprime el inicio de un TAB
+      if params[:solo_categoria].present? && @taxones.length > 0 && pagina == 1  # Imprime el inicio de un TAB
         format.html { render :partial => 'busquedas/resultados' }
         format.json { render json: {taxa: @taxones} }
         format.xlsx { descargar_taxa_excel }
@@ -273,8 +256,11 @@ class BusquedasController < ApplicationController
                      bottom: 20
                  }
         end
-        format.xlsx do  # Falta implementar el excel de salida
-          @columnas = @taxones.to_a.map(&:serializable_hash)[0].map{|k,v| k}
+        format.xlsx do
+          render json: {
+            estatus: false,
+            msg: 'La exportacion Excel del checklist aun no esta disponible'
+          }, status: :not_implemented
         end
       else  # Ojo si no entro a ningun condicional desplegará el render normal (resultados.html.erb)
         cache_filtros_ev

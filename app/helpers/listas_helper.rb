@@ -1,20 +1,22 @@
 module ListasHelper
-  def despliegaLista(lista, params={})
-    taxones = ''
-    columnas = lista.columnas.split(',')
-    nombresComunesColumnas = lista.nombres_columnas(true)
+  def despliegaLista(lista, params = {})
+    columnas = Lista.valida_columnas!(lista.columnas.to_s.split(','))
+    cabecera = lista.nombres_columnas(true)
 
-    datos = lista.datos(params)
-    nombresComunesColumnas unless datos.present?
+    lista.datos(params)
 
-    # Consulta las columnas que selecciono en la lista
-    solo_valores = datos.map{|t| [columnas.map{|c| t.send(c)}]}
+    elementos = lista.taxones.map do |taxon|
+      valores = columnas.map do |columna|
+        ERB::Util.html_escape(taxon.public_send(columna).to_s)
+      end
 
-    solo_valores.each do |valor|
-      taxones << "<li>#{valor.join(' <b>,</b> ')}</li>"
+      content_tag(:li, safe_join(valores, ' <b>,</b> '.html_safe))
     end
 
-    "#{nombresComunesColumnas}<ol id='despliega_lista'>#{taxones}</ol>".html_safe
+    safe_join([
+      ERB::Util.html_escape(cabecera),
+      content_tag(:ol, safe_join(elementos), id: 'despliega_lista')
+    ])
   end
 
   # Checkbox para la creacion o edicion
