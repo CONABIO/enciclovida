@@ -72,10 +72,11 @@ module Buscador
     rutas_modelos_legacy = Dir[
       Rails.root.join('app', 'models', '*/')
     ].reject do |ruta|
-      %w[admin api fichas geoportal pmc].include?(File.basename(ruta))
+      %w[admin api fichas geoportal pmc metamares].include?(File.basename(ruta))
     end
 
     config.autoload_paths.concat(rutas_modelos_legacy)
+    config.eager_load_paths.concat(rutas_modelos_legacy)
 
     # Compatibilidad de modelos administrativos
     # con Zeitwerk.
