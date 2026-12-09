@@ -7,7 +7,10 @@ class TipoDistribucion < ActiveRecord::Base
   alias_attribute :id, :IdTipoDistribucion
   alias_attribute :descripcion, :Descripcion
 
-  has_many :especies_regiones
+  has_many :especies_regiones,
+           class_name: 'EspecieRegion',
+           foreign_key: :IdTipoDistribucion,
+           primary_key: :IdTipoDistribucion
 
   scope :distribuciones_vista_general, -> { where(descripcion: DISTRIBUCIONES_VISTA_GENERAL) }
   scope :distribuciones_vista_especialistas, -> { where(descripcion: DISTRIBUCIONES_VISTA_ESPECIALISTAS) }

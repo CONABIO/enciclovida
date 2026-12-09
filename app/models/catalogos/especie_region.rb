@@ -5,6 +5,7 @@ class EspecieRegion < ActiveRecord::Base
   # Los alias con las tablas de catalogos
   alias_attribute :especie_id, :IdNombre
   alias_attribute :region_id, :IdRegion
+  alias_attribute :tipo_distribucion_id, :IdTipoDistribucion
   alias_attribute :observaciones, :Observaciones
 
   attr_accessor :region_id_falso
@@ -19,6 +20,9 @@ class EspecieRegion < ActiveRecord::Base
       all
     end
   }, foreign_key: TipoDistribucion.attribute_alias(:id)
-  has_many :nombres_regiones, :class_name => 'NombreRegion', :foreign_key => 'especie_id', :dependent => :destroy
+  has_many :nombres_regiones,
+           class_name: 'NombreRegion',
+           primary_key: [:IdNombre, :IdRegion],
+           foreign_key: [:IdNombre, :IdRegion]
 
 end
