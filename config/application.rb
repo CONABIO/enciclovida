@@ -58,6 +58,7 @@ module Buscador
     Encoding.default_internal = Encoding::UTF_8
 
     config.time_zone = 'Mexico City'
+    config.active_support.to_time_preserves_timezone = :zone
 
     config.middleware.use I18n::JS::Middleware
 
