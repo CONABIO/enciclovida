@@ -420,27 +420,27 @@ Buscador::Application.routes.draw do
 
   # TODO: quitar estos scaffold, no se ocupan
 
-  resources :especies_bibliografia
+  resources :especies_bibliografia, only: [:index, :show]
 
-  resources :especies_estatus
+  resources :especies_estatus, only: [:index, :show]
 
-  resources :tipos_regiones
+  resources :tipos_regiones, only: [:index, :show]
 
   resources :regiones
 
-  resources :especies_regiones
+  resources :especies_regiones, only: [:index, :show]
 
-  resources :tipos_distribuciones
+  resources :tipos_distribuciones, only: [:index, :show]
 
-  resources :especies_estatus_bibliografia
+  resources :especies_estatus_bibliografia, only: [:index, :show]
 
-  resources :nombres_comunes
+  resources :nombres_comunes, only: [:index, :show]
 
-  resources :nombres_regiones
+  resources :nombres_regiones, only: [:index, :show]
 
-  resources :nombre_regiones_bibliografias
+  resources :nombre_regiones_bibliografias, only: [:index, :show]
 
-  resources :estatuses
+  resources :estatuses, only: [:index, :show]
 
   #resources :especies_catalogo
 
@@ -448,9 +448,9 @@ Buscador::Application.routes.draw do
 
   resources :catalogos
 
-  resources :categorias_taxonomica
+  resources :categorias_taxonomica, only: [:index, :show]
 
-  resources :bitacoras
+  # resources :bitacoras
 
   resources :roles_categorias_contenido
 
