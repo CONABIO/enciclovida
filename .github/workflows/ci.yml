@@ -1,0 +1,109 @@
+name: EncicloVida CI
+
+on:
+  push:
+    branches:
+      - modernizacion-rails81
+      - master
+      - staging
+      - 'feature/**'
+      - 'fix/**'
+
+  pull_request:
+    branches:
+      - modernizacion-rails81
+      - master
+      - staging
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validar imagen de produccion
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Construir imagen
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          target: production
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: enciclovida:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Verificar dependencias
+        run: |
+          docker run --rm --network none \
+            enciclovida:ci bash -ec '
+              ruby -v
+              bundle -v
+              bundle exec rails -v
+              bundle check
+              wkhtmltopdf --version
+              id
+              du -sh public/assets
+              test "$(id -u)" -ne 0
+            '
+
+      - name: Validar Zeitwerk
+        run: |
+          docker run --rm \
+            --network none \
+            -v "$PWD/docker/build/database.yml:/workspace/enciclovida/config/database.yml:ro" \
+            -v "$PWD/docker/build/config.yml:/tmp/enciclovida-config.yml:ro" \
+            -e ENCICLOVIDA_CONFIG=/tmp/enciclovida-config.yml \
+            -e RAILS_ENV=production \
+            -e SECRET_KEY_BASE="$(openssl rand -hex 64)" \
+            -e REDIS_URL=redis://127.0.0.1:6379/0 \
+            -e BLURRILY_HOST=127.0.0.1 \
+            enciclovida:ci \
+            bundle exec rails zeitwerk:check
+
+      - name: Validar arranque de Rails
+        run: |
+          docker run --rm \
+            --network none \
+            -v "$PWD/docker/build/database.yml:/workspace/enciclovida/config/database.yml:ro" \
+            -v "$PWD/docker/build/config.yml:/tmp/enciclovida-config.yml:ro" \
+            -e ENCICLOVIDA_CONFIG=/tmp/enciclovida-config.yml \
+            -e RAILS_ENV=production \
+            -e SECRET_KEY_BASE="$(openssl rand -hex 64)" \
+            -e REDIS_URL=redis://127.0.0.1:6379/0 \
+            -e BLURRILY_HOST=127.0.0.1 \
+            enciclovida:ci \
+            bundle exec rails runner '
+              puts "Ruby: #{RUBY_VERSION}"
+              puts "Rails: #{Rails.version}"
+              puts "Ambiente: #{Rails.env}"
+              puts "YJIT: #{RubyVM::YJIT.enabled?}"
+              puts "Cache: #{Rails.cache.class.name}"
+              puts "Jobs: #{ActiveJob::Base.queue_adapter.class.name}"
+              puts "Rutas: #{Rails.application.routes.routes.size}"
+
+              abort "YJIT desactivado" unless RubyVM::YJIT.enabled?
+              abort "Ambiente incorrecto" unless Rails.env.production?
+              abort "Eager load desactivado" unless Rails.application.config.eager_load
+              abort "Assets compile activado" if Rails.application.config.assets.compile
+
+              puts "VALIDACION CORRECTA"
+            '
+
