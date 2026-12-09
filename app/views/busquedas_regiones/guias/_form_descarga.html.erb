@@ -11,7 +11,7 @@
         </p>
 
         <div class="form-group has-feedback">
-          <%= form_with(url: '', method: 'get') do %>
+          <%= form_with(url: '', local: false, method: 'get') do %>
             <div class="col-12 mb-3">
               <%= campoCorreo("guia") %>
               <%= hidden_field_tag('guia', '1') %>
