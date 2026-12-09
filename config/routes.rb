@@ -482,7 +482,11 @@ Buscador::Application.routes.draw do
 
   post 'especies/new/:parent_id' => 'especies#new', :via => :post, :as => 'new'
 
-  mount Soulmate::Server, :at => '/sm'
+  get '/sm_native', to: 'soulmate#index'
+  get '/sm_native/search', to: 'soulmate#search'
+
+  get '/sm', to: 'soulmate#index'
+  get '/sm/search', to: 'soulmate#search'
 
   # Para las validaciones de taxones la simple y la avanzada
 

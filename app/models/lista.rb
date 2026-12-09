@@ -213,7 +213,12 @@ class Lista < ActiveRecord::Base
 
   def to_pdf(opts = {})
   # Para que parse los parámetros como el controlador de Rails
-  params = Rack::Utils.parse_nested_query(cadena_especies, "?&").symbolize_keys
+  begin
+    uri = URI.parse(cadena_especies.to_s)
+    params = Rack::Utils.parse_nested_query(uri.query.to_s).symbolize_keys
+  rescue URI::InvalidURIError, ArgumentError
+    return { estatus: false, msg: 'URL de consulta invalida' }
+  end
 
   br = BusquedaRegion.new
   br.params = params

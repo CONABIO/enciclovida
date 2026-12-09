@@ -311,7 +311,7 @@
             if (this.xhr != null) this.xhr.abort();
             return this.xhr = $.ajax({
                 url: this.url,
-                dataType: 'jsonp',
+                dataType: 'json',
                 timeout: this.timeout,
                 cache: true,
                 data: {

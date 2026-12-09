@@ -72,6 +72,7 @@ ENV BUNDLE_DEPLOYMENT=true
 ENV BUNDLE_PATH=/usr/local/bundle
 
 COPY Gemfile Gemfile.lock ./
+COPY vendor/gems/soulmate/ vendor/gems/soulmate/
 
 RUN bundle install --jobs 2 --retry 3
 

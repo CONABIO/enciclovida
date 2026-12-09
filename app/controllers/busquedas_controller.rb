@@ -122,25 +122,30 @@ class BusquedasController < ApplicationController
 
   # Consulta el redis para desplegar los datos
   def consulta_redis
+    matcher = Soulmate::Matcher.new('especie')
+
     @taxones.each do |taxon|
-      if taxon.nivel1 == 7 && taxon.nivel3 == 0
-        begin
-          redis_url = "#{CONFIG.site_url}/sm/search?term=#{taxon.nombre_cientifico}&types%5B%5D=especie&limit=5"
-          resp = RestClient.get redis_url
-          json_redis = JSON.parse(resp)
+      next unless taxon.nivel1 == 7 && taxon.nivel3 == 0
 
-          json_redis["results"]["especie"].each do |especie|
-            if especie["data"]["id"] == taxon.id
-              taxon.jres = especie["data"]
-            end
-          end
+      begin
+        resultados = matcher.matches_for_term(
+          taxon.nombre_cientifico,
+          limit: 5
+        )
 
-        rescue => e
-          next
+        coincidencia = resultados.find do |especie|
+          especie.dig('data', 'id') == taxon.id
         end
+
+        taxon.jres = coincidencia['data'] if coincidencia
+      rescue StandardError => e
+        Rails.logger.warn(
+          "Error consultando Soulmate para taxon #{taxon.id}: #{e.class}"
+        )
       end
     end
   end
+
 
   # TODO: falta ver el funcionamiento del checklist; ¿talves contempalr la tabla plana?
   def resultados_basica

@@ -6,6 +6,13 @@ GIT
     ancestry (2.1.0)
       activerecord (>= 3.0.0)
 
+PATH
+  remote: vendor/gems/soulmate
+  specs:
+    soulmate (1.1.0)
+      multi_json (>= 1.0)
+      redis (>= 3.0, < 5)
+
 GEM
   remote: https://rubygems.org/
   specs:
@@ -287,8 +294,6 @@ GEM
     multi_json (1.19.1)
     multi_xml (0.6.0)
     multipart-post (2.1.1)
-    mustermann (1.1.1)
-      ruby2_keywords (~> 0.0.1)
     mutex_m (0.3.0)
     mysql2 (0.5.7)
       bigdecimal
@@ -325,10 +330,6 @@ GEM
     raabro (1.5.0)
     racc (1.8.1)
     rack (2.2.25)
-    rack-contrib (2.1.0)
-      rack (~> 2.0)
-    rack-protection (2.0.8.1)
-      rack
     rack-session (1.0.2)
       rack (< 3)
     rack-test (2.3.0)
@@ -435,11 +436,6 @@ GEM
     simple_form (5.0.2)
       actionpack (>= 5.0)
       activemodel (>= 5.0)
-    sinatra (2.0.8.1)
-      mustermann (~> 1.0)
-      rack (~> 2.0)
-      rack-protection (= 2.0.8.1)
-      tilt (~> 2.0)
     solid_queue (1.4.0)
       activejob (>= 7.1)
       activerecord (>= 7.1)
@@ -447,11 +443,6 @@ GEM
       fugit (~> 1.11)
       railties (>= 7.1)
       thor (>= 1.3.1)
-    soulmate (1.1.0)
-      multi_json (>= 1.0)
-      redis (>= 3.0)
-      sinatra (>= 1.0)
-      vegas (>= 0.1.0)
     spring (2.1.0)
     spring-watcher-listen (2.0.1)
       listen (>= 2.7, < 4.0)
@@ -481,8 +472,6 @@ GEM
       unf_ext
     unf_ext (0.0.7.6)
     useragent (0.16.11)
-    vegas (0.1.11)
-      rack (>= 1.0.0)
     vinted-blurrily (1.3.0)
       activesupport (>= 4)
       eventmachine
@@ -557,7 +546,6 @@ DEPENDENCIES
   optimist
   pg (~> 1.5.0)
   puma (~> 6.0)
-  rack-contrib
   rails (~> 7.2.0)
   rails-erd
   railties
@@ -575,7 +563,7 @@ DEPENDENCIES
   selenium-webdriver
   simple_form (>= 5.0.0)
   solid_queue
-  soulmate
+  soulmate!
   spring
   spring-watcher-listen (~> 2.0.0)
   terser (~> 1.2)

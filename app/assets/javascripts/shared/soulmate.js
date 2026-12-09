@@ -158,7 +158,7 @@ var soulmateAsigna = function (tipo_busqueda, elem) {
   };
 
   $("#" + elemento).soulmate({
-    url: SITE_URL + "sm/search",
+    url: "/sm/search",
     types: TYPES,
     renderCallback: render,
     selectCallback: select,
@@ -190,7 +190,7 @@ var soulmateRegionAsigna = function (elem) {
   };
 
   $("#" + elemento).soulmate({
-    url: SITE_URL + "sm/search",
+    url: "/sm/search",
     types: ["estado", "municipio", "anp"],
     renderCallback: render,
     selectCallback: select,
