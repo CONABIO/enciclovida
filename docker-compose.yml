@@ -1,4 +1,3 @@
-
 name: enciclovida
 
 # ==========================================================
@@ -59,20 +58,16 @@ services:
     depends_on:
       mysql_dev:
         condition: service_healthy
+      mysql_fichas:
+        condition: service_healthy
       solid_queue_db:
         condition: service_healthy
-      postgres:
-        condition: service_started
       redis:
         condition: service_started
       blurrily:
         condition: service_started
 
   # ========================================================
-  # SOLID QUEUE WORKER
-  # ========================================================
-
-    # ========================================================
   # SOLID QUEUE WORKER - RAILS 8
   # ========================================================
 
@@ -92,10 +87,10 @@ services:
     depends_on:
       mysql_dev:
         condition: service_healthy
+      mysql_fichas:
+        condition: service_healthy
       solid_queue_db:
         condition: service_healthy
-      postgres:
-        condition: service_started
       redis:
         condition: service_started
       blurrily:
@@ -127,6 +122,7 @@ services:
       retries: 10
 
     restart: "no"
+
   # ========================================================
   # MARIADB 10.4 - ENCICLOVIDA DESARROLLO
   # ========================================================
@@ -162,22 +158,39 @@ services:
       start_period: 60s
 
   # ========================================================
-  # POSTGRESQL 9.6 - GEOPORTAL / POSTGIS
+  # MARIADB 10.11 - FICHAS DE ESPECIES
   # ========================================================
 
-  postgres:
-    image: postgres:9.6
-    platform: linux/amd64
+  mysql_fichas:
+    image: mariadb:10.11
+    restart: unless-stopped
 
     environment:
-      POSTGRES_DB: geoportal2026
-      POSTGRES_USER: enciclovida
-      POSTGRES_PASSWORD: ${DEV_POSTGRES_PASSWORD:?Define DEV_POSTGRES_PASSWORD in .env}
+      MARIADB_ROOT_PASSWORD: ${MYSQL_FICHAS_ROOT_PASSWORD:?Configura MYSQL_FICHAS_ROOT_PASSWORD}
+      MARIADB_DATABASE: fichasespecies
+      MARIADB_USER: fichas
+      MARIADB_PASSWORD: ${MYSQL_FICHAS_PASSWORD:?Configura MYSQL_FICHAS_PASSWORD}
+
+    command:
+      - --character-set-server=latin1
+      - --collation-server=latin1_swedish_ci
+      - --lower-case-table-names=0
+      - --max-allowed-packet=256M
+      - --innodb-page-size=65536
+      - --innodb-default-row-format=DYNAMIC
+      - --innodb-buffer-pool-size=256M
 
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - mysql_fichas_data:/var/lib/mysql
 
-    restart: "no"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mariadb-admin ping -h 127.0.0.1 --silent
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
 
   # ========================================================
   # REDIS 7
@@ -217,38 +230,18 @@ services:
       - tools/levantaServicios/levantaBlurrily.rb
 
     depends_on:
-      - redis
-  mysql_fichas:
-    image: mariadb:10.11
-    restart: unless-stopped
-    environment:
-      MARIADB_ROOT_PASSWORD: ${MYSQL_FICHAS_ROOT_PASSWORD}
-      MARIADB_DATABASE: fichasespecies
-      MARIADB_USER: fichas
-      MARIADB_PASSWORD: ${MYSQL_FICHAS_PASSWORD}
-    command:
-      - --character-set-server=latin1
-      - --collation-server=latin1_swedish_ci
-      - --lower-case-table-names=0
-      - --max-allowed-packet=256M
-      - --innodb-page-size=65536
-      - --innodb-default-row-format=DYNAMIC
-      - --innodb-buffer-pool-size=256M
-    volumes:
-      - mysql_fichas_data:/var/lib/mysql
+      redis:
+        condition: service_started
+
+# ==========================================================
+# VOLUMENES PERSISTENTES
+# ==========================================================
 
 volumes:
-
-  rails7_bundle:
 
   ruby34_bundle:
     external: true
     name: enciclovida_ruby34_bundle
-
-  # PostgreSQL 9.6 existente - NO ELIMINAR.
-  postgres_data:
-    external: true
-    name: enciclovida-dev_postgres_data
 
   # Redis existente - NO ELIMINAR.
   redis_data:
@@ -257,6 +250,9 @@ volumes:
 
   # PostgreSQL 17 - Solid Queue.
   solid_queue_data:
+
+  # MariaDB 10.4 - EncicloVida.
   mysql_dev_data:
+
+  # MariaDB 10.11 - Fichas.
   mysql_fichas_data:
- 
