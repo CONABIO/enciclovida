@@ -52,7 +52,7 @@ FUZZY_NOM_CIEN = BlurrilyResilientClient.new(
 module Buscador
   class Application < Rails::Application
 
-    config.load_defaults 6.0
+    config.load_defaults 6.1
 
     Encoding.default_external = Encoding::UTF_8
     Encoding.default_internal = Encoding::UTF_8
