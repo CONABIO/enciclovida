@@ -3,7 +3,7 @@ source 'https://rubygems.org'
 
 # ==========================================================
 # ENCICLOVIDA - GEMFILE
-# Rails 8.0.5.2 + Solid Queue
+# Rails 8.1 + Solid Queue
 # ==========================================================
 
 gem 'actionpack-action_caching', '1.2.2'
@@ -22,7 +22,7 @@ gem 'mini_magick', '~> 5.1'
 gem 'cocoon'
 gem 'coffee-rails', '~> 4.2'
 
-gem 'rails', '~> 8.0.0'
+gem 'rails', '~> 8.1.4', '>= 8.1.4.1'
 gem 'daemons', '1.0.10'
 
 # Trabajos en segundo plano
