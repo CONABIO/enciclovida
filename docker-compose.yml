@@ -11,7 +11,7 @@ x-rails-base: &rails-base
 
   build:
     context: .
-    dockerfile: ${RAILS_DOCKERFILE:-Dockerfile.ruby34}
+    dockerfile: Dockerfile
 
   working_dir: /workspace/enciclovida
 
@@ -23,7 +23,7 @@ x-rails-base: &rails-base
     - .env
 
   environment: &rails-env
-    DEBUG_MYSQL_CONNECTIONS: "1"
+    DEBUG_MYSQL_CONNECTIONS: "0"
     RAILS_ENV: development
     RACK_ENV: development
     BLURRILY_HOST: blurrily
@@ -213,58 +213,28 @@ services:
       - -rlogger
       - bin/rails
       - runner
-      - eval(File.read('tools/levantaServicios/levantaBlurrily.rb'))
+      - tools/levantaServicios/levantaBlurrily.rb
 
     depends_on:
       - redis
-
-  postgres17_test:
-    image: postgis/postgis:17-3.5
-    platform: linux/amd64
+  mysql_fichas:
+    image: mariadb:10.11
     restart: unless-stopped
-
-
     environment:
-      POSTGRES_USER: enciclovida
-      POSTGRES_PASSWORD: ${POSTGRES17_TEST_PASSWORD:?Configura POSTGRES17_TEST_PASSWORD}
-      POSTGRES_DB: geoportal_test
-
-    volumes:
-      - postgres17_test_data:/var/lib/postgresql/data
-
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U enciclovida -d geoportal_test"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-  mysql_test:
-    image: mysql:innovation
-    platform: linux/arm64
-    restart: unless-stopped
-
-    environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_TEST_ROOT_PASSWORD:?Configura MYSQL_TEST_ROOT_PASSWORD}
-      MYSQL_DATABASE: fichasespecies_test
-      MYSQL_USER: enciclovida
-      MYSQL_PASSWORD: ${TEST_FICHAS_PASSWORD:?Configura TEST_FICHAS_PASSWORD}
-
+      MARIADB_ROOT_PASSWORD: ${MYSQL_FICHAS_ROOT_PASSWORD}
+      MARIADB_DATABASE: fichasespecies
+      MARIADB_USER: fichas
+      MARIADB_PASSWORD: ${MYSQL_FICHAS_PASSWORD}
     command:
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_0900_ai_ci
-
+      - --character-set-server=latin1
+      - --collation-server=latin1_swedish_ci
+      - --lower-case-table-names=0
+      - --max-allowed-packet=256M
+      - --innodb-page-size=65536
+      - --innodb-default-row-format=DYNAMIC
+      - --innodb-buffer-pool-size=256M
     volumes:
-      - mysql_test_data:/var/lib/mysql
-
-    healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
-      interval: 10s
-      timeout: 5s
-      retries: 15
-      start_period: 30s
-
-# ==========================================================
-# VOLUMENES
-# ==========================================================
+      - mysql_fichas_data:/var/lib/mysql
 
 volumes:
 
@@ -286,8 +256,6 @@ volumes:
 
   # PostgreSQL 17 - Solid Queue.
   solid_queue_data:
-  #test
-  postgres17_test_data:
-  mysql_test_data:
   mysql_dev_data:
+  mysql_fichas_data:
  
