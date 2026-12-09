@@ -68,7 +68,7 @@ gem 'seed_dump'
 gem 'simple_form', '>= 5.0.0'
 gem 'soulmate', require: 'soulmate/server'
 gem 'turbolinks', '~> 5'
-gem 'uglifier'
+gem 'terser', '~> 1.2'
 gem 'vinted-blurrily', require: 'blurrily/server.rb'
 gem 'wash_out'
 gem 'whenever', require: false

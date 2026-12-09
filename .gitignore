@@ -93,3 +93,11 @@ vendor/SNIBappRest/controller/config.js
 .env
 .env.*
 !.env.example
+
+# Configuracion privada de produccion
+/.env.production
+/production/*
+!/production/.gitkeep
+
+# Permitir plantilla de produccion sin credenciales
+!/.env.production.example

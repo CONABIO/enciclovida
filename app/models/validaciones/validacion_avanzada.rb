@@ -1,3 +1,5 @@
+require "securerandom"
+
 class ValidacionAvanzada < Validacion
 
   require 'rubyXL/convenience_methods'
@@ -54,10 +56,12 @@ class ValidacionAvanzada < Validacion
 
     resp = escribe_excel
 
-    if resp[:estatus]
-      self.excel_url = resp[:excel_url]
-      EnviaCorreo.excel(self).deliver
+    unless resp[:estatus] && resp[:excel_url].present?
+      raise StandardError, 'No fue posible generar el Excel de validacion'
     end
+
+    self.excel_url = resp[:excel_url]
+    EnviaCorreo.excel(self).deliver_now
   end
 
   # Valida en genero, familia u orden
@@ -182,7 +186,7 @@ class ValidacionAvanzada < Validacion
     # Escribe el excel en cierta ruta
     fecha = Time.now.strftime("%Y-%m-%d")
     ruta_dir = Rails.root.join('public','descargas_resultados', fecha)
-    nombre_archivo = Time.now.strftime("%Y-%m-%d_%H-%M-%S-%L") + '_taxa_EncicloVida.xlsx'
+    nombre_archivo = "#{SecureRandom.uuid}_taxa_EncicloVida.xlsx"
     FileUtils.mkpath(ruta_dir, :mode => 0755) unless File.exist?(ruta_dir)
     ruta_excel = ruta_dir.join(nombre_archivo)
     xlsx.write(ruta_excel)

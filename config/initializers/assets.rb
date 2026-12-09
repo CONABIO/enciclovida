@@ -23,3 +23,7 @@ Rails.application.config.assets.precompile.reject! do |asset|
   asset.is_a?(Regexp) &&
     asset.source == '\.(?:svg|eot|woff|woff2|ttf)$'
 end
+# Hoja de estilos requerida por las guias PDF
+Rails.application.config.assets.precompile += %w[
+  busquedas/region/especies.pdf.css
+]

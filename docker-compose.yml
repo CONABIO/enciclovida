@@ -12,6 +12,7 @@ x-rails-base: &rails-base
   build:
     context: .
     dockerfile: Dockerfile
+    target: development
 
   working_dir: /workspace/enciclovida
 

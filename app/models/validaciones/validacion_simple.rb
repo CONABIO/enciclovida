@@ -24,10 +24,12 @@ class ValidacionSimple < Validacion
 
     resp = guarda_excel
 
-    if resp[:estatus]
-      self.excel_url = resp[:excel_url]
-      EnviaCorreo.excel(self).deliver
+    unless resp[:estatus] && resp[:excel_url].present?
+      raise StandardError, 'No fue posible generar el Excel de validacion'
     end
+
+    self.excel_url = resp[:excel_url]
+    EnviaCorreo.excel(self).deliver_now
   end
 
   def valida_lista

@@ -1,0 +1,89 @@
+---
+production:
+  site_url: http://localhost:3000/
+  site_name: EncicloVida
+  site_name_short: EncicloVida
+  default_locale: es
+  limit_fuzzy: 10
+  geoportal_informacion: build-placeholder
+  geoportal_pdf: build-placeholder
+  geoserver_url: build-placeholder
+  geoserver_origen_url: build-placeholder
+  geoserver_descarga_url: build-placeholder
+  bdi_imagenes: build-placeholder
+  naturalista_url: build-placeholder
+  inaturalist_url: build-placeholder
+  inaturalist_api: build-placeholder
+  inaturalist_por_pagina: 1
+  swlat: 0.0
+  swlng: 0.0
+  nelat: 0.0
+  nelng: 0.0
+  taxon_describers: []
+  photo_providers: []
+  usuario: 1
+  username: build-placeholder
+  password: build-placeholder
+  enciclovida_url: build-placeholder
+  enciclovida_api: build-placeholder
+  cache:
+    filtros_ev: 1.hour
+    ficha_naturalista: 1.hour
+    fichas: 1.hour
+    iucn: 1.hour
+    busquedas_region: 1.hour
+    conteo_especies_home: 1.hour
+    estadisticas:
+      cuantas_especies_inferiores: 1.hour
+      estadisticas_naturalista: 1.hour
+      estadisticas_conabio: 1.hour
+      estadisticas_wikipedia: 1.hour
+      estadisticas_eol: 1.hour
+      estadisticas_maccaulay: 1.hour
+      estadisticas_SNIB: 1.hour
+      estadisticas_tropicos_service: 1.hour
+      estadisticas_mapas_distribucion: 1.hour
+    github:
+      issues: 1.hour
+    peces:
+      filtros: 1.hour
+      catalogos: 1.hour
+  wkhtmltopdf_path: "/usr/local/bin/wkhtmltopdf"
+  smtp:
+    address: localhost
+    domain: example.invalid
+    user_name: build
+    password: build-placeholder
+    port: 25
+  recaptcha:
+    site_key: build-placeholder
+    secret_key: build-placeholder
+  iucn:
+    api: build-placeholder
+    token: build-placeholder
+    timeout: 1
+  github:
+    api: build-placeholder
+  ebird:
+    api: build-placeholder
+  cornell:
+    api: build-placeholder
+    key: build-placeholder
+  tropicos:
+    api: build-placeholder
+    key: build-placeholder
+  janium:
+    location: build-placeholder
+    namespace: build-placeholder
+    request: build-placeholder
+  peces:
+    anio: 1
+  bases:
+    cat: catalogocentralizado
+    ev: enciclovida
+    pez: peces
+    snib: snib
+    fichasespecies: fichasespecies
+    metamares: metamares
+  correo_admin: build@example.invalid
+  site_id: 1

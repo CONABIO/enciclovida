@@ -1,6 +1,20 @@
 #!/usr/bin/env bash
 set -e
 cd /workspace/enciclovida
+
+# Produccion: la imagen ya contiene gemas y assets.
+if [ "${RAILS_ENV:-development}" = "production" ]; then
+  if [ "${1:-}" = "bundle" ]; then
+    bundle check
+  fi
+
+  if [ "${1:-}" = "bundle" ] &&      [ "${2:-}" = "exec" ] &&      [ "${3:-}" = "rails" ] &&      [ "${4:-}" = "server" ]; then
+    rm -f tmp/pids/server.pid
+  fi
+
+  exec "$@"
+fi
+
 if [ "${1:-}" = "bundle" ]; then
   if ! bundle check; then
     echo 'Faltan gemas. Instalando dependencias del Gemfile.lock...'

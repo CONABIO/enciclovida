@@ -24,8 +24,14 @@ OPTIONAL_PRIORITY = 4
 Bundler.require(*Rails.groups)
 
 # General settings
-IP = CONFIG.site_url.split(':')[1].gsub('//', '')
-PORT = CONFIG.site_url.split(':')[2][0..-1]
+SITE_URI = URI.parse(CONFIG.site_url.to_s)
+
+unless SITE_URI.is_a?(URI::HTTP) && SITE_URI.host.present?
+  raise ArgumentError, 'CONFIG.site_url debe ser una URL HTTP o HTTPS valida'
+end
+
+IP = SITE_URI.host
+PORT = SITE_URI.port.to_s
 SITE_NAME = CONFIG.site_name
 SITE_NAME_SHORT = CONFIG.site_name_short || SITE_NAME
 

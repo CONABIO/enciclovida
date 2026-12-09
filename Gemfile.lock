@@ -466,6 +466,8 @@ GEM
       sprockets (>= 3.0.0)
     stringio (3.2.0)
     temple (0.8.2)
+    terser (1.2.9)
+      execjs (>= 0.3.0, < 3)
     thor (1.5.0)
     tilt (2.9.0)
     timeout (0.6.1)
@@ -475,8 +477,6 @@ GEM
     turbolinks-source (5.2.0)
     tzinfo (2.0.6)
       concurrent-ruby (~> 1.0)
-    uglifier (4.2.0)
-      execjs (>= 0.3.0, < 3)
     unf (0.1.4)
       unf_ext
     unf_ext (0.0.7.6)
@@ -578,8 +578,8 @@ DEPENDENCIES
   soulmate
   spring
   spring-watcher-listen (~> 2.0.0)
+  terser (~> 1.2)
   turbolinks (~> 5)
-  uglifier
   vinted-blurrily
   wash_out
   web-console (>= 3.3.0)

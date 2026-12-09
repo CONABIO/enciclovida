@@ -1,3 +1,5 @@
+require "securerandom"
+
 class ValidacionesController < ApplicationController
 
   before_action :tipo_validacion, only: [:simple, :avanzada]
@@ -78,22 +80,39 @@ class ValidacionesController < ApplicationController
   private
 
   def crea_copia_archivo
-    nombre_archivo = "#{Time.now.strftime("%Y%m%d%H%M%S")}_#{params[:archivo].original_filename}"
+    archivo = params[:archivo]
 
-    # Creando la carpeta del usuario y gurdando el archivo
-    ruta_archivo = Rails.root.join('public','validaciones', Time.now.strftime("%Y%m%d"))
-    FileUtils.mkpath(ruta_archivo, :mode => 0755) unless File.exist?(ruta_archivo)
+    ruta_archivo = Rails.root.join(
+      'storage',
+      'validaciones',
+      Time.current.strftime('%Y%m%d')
+    )
 
-    archivo_copia = ruta_archivo.join("tmp_#{nombre_archivo}")
-    File.open(archivo_copia, 'wb') do |file|
-      file.write(params[:archivo].read)  # Hace una copia del excel, para dejar las columnas originales
+    FileUtils.mkdir_p(ruta_archivo, mode: 0700)
+
+    archivo_copia = ruta_archivo.join(
+      "#{SecureRandom.uuid}.xlsx"
+    )
+
+    File.open(
+      archivo_copia,
+      File::WRONLY | File::CREAT | File::EXCL,
+      0600
+    ) do |destino|
+      archivo.tempfile.rewind
+      IO.copy_stream(archivo.tempfile, destino)
     end
 
-    if File.exist?(archivo_copia)
-      {estatus: true, archivo_copia: archivo_copia.to_s}
-    else
-      {estatus: false, msg: 'El archivo copia no se creo'}
-    end
+    { estatus: true, archivo_copia: archivo_copia.to_s }
+  rescue SystemCallError, IOError => e
+    Rails.logger.error(
+      "Error al almacenar archivo de validacion: #{e.class}"
+    )
+
+    {
+      estatus: false,
+      msg: 'No fue posible almacenar el archivo'
+    }
   end
 
   def comprueba_columnas(cabecera, validacion)
@@ -118,6 +137,22 @@ class ValidacionesController < ApplicationController
     return {estatus: false,  msg: 'No se subió ningún archivo o lista, por favor verifica'} unless params[:archivo].present?
     return {estatus: false, msg: "La extension \"#{params[:archivo].content_type}\" no esta permitida, las validas son: #{Validacion::FORMATOS_PERMITIDOS.join(', ')}"} unless Validacion::FORMATOS_PERMITIDOS.include?(params[:archivo].content_type)
     return {estatus: false, msg: 'No fue anotado ningún correo para la validación o se inicio sesión'} if params[:correo].blank? && !usuario_signed_in?
+    limite_mb = Integer(ENV.fetch('VALIDACIONES_MAX_MB', '50'))
+
+    if params[:archivo].size > limite_mb.megabytes
+      return {
+        estatus: false,
+        msg: "El archivo supera el limite de #{limite_mb} MB"
+      }
+    end
+
+    if params[:archivo].size.zero?
+      return {
+        estatus: false,
+        msg: 'El archivo esta vacio'
+      }
+    end
+
     copia = crea_copia_archivo
     return {estatus: false, msg: copia[:msg]} unless copia[:estatus]
 
@@ -146,7 +181,7 @@ class ValidacionesController < ApplicationController
     end
 
     if Rails.env.production?
-      ValidarArchivoJob.perform_later(cvalidacion.class.name, {
+      ValidarArchivoJob.perform_later(validacion.class.name, {
           archivo_copia: validacion.archivo_copia,
           nombre_archivo: validacion.nombre_archivo,
           cabecera: validacion.cabecera,

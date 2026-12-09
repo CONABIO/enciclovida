@@ -58,3 +58,16 @@ nohup.out
 pruebas_generales/
 tools/bitacoras/
 tools/naturalista/log/
+
+# Configuraciones historicas y archivos privados
+config/config-*.yml*
+config/database-*.yml*
+config/secrets*.yml*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Configuracion de despliegue
+production/
+.env.production
