@@ -3,7 +3,7 @@ source 'https://rubygems.org'
 
 # ==========================================================
 # ENCICLOVIDA - GEMFILE
-# Rails 7.2.4 + Solid Queue
+# Rails 8.0.5.2 + Solid Queue
 # ==========================================================
 
 gem 'actionpack-action_caching', '1.2.2'
@@ -18,10 +18,11 @@ gem 'caxlsx'
 gem 'caxlsx_rails'
 gem 'bootstrap', '~> 4.5.0'
 gem 'carrierwave'
+gem 'mini_magick', '~> 5.1'
 gem 'cocoon'
 gem 'coffee-rails', '~> 4.2'
 
-gem 'rails', '~> 7.2.0'
+gem 'rails', '~> 8.0.0'
 gem 'daemons', '1.0.10'
 
 # Trabajos en segundo plano
