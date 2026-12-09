@@ -1,7 +1,7 @@
 name: enciclovida-production
 
 x-rails-base: &rails-base
-  image: enciclovida:production-ruby34
+  image: enciclovida:production-rails8-ruby34
   platform: linux/amd64
   restart: unless-stopped
   init: true

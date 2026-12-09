@@ -6,7 +6,7 @@ name: enciclovida
 # ==========================================================
 
 x-rails-base: &rails-base
-  image: ${RAILS_IMAGE:-enciclovida:rails7-ruby34}
+  image: ${RAILS_IMAGE:-enciclovida:rails8-ruby34}
   platform: linux/amd64
 
   build:
@@ -73,7 +73,7 @@ services:
   # ========================================================
 
     # ========================================================
-  # SOLID QUEUE WORKER - RAILS 7.2 / RAILS 8
+  # SOLID QUEUE WORKER - RAILS 8
   # ========================================================
 
   solid-queue:

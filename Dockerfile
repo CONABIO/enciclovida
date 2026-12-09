@@ -13,6 +13,7 @@ ARG WKHTMLTOX_VERSION=0.12.6.1-3
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
+      imagemagick \
       ca-certificates \
       curl \
       git \
