@@ -17,7 +17,6 @@ gem 'ancestry',
 gem 'caxlsx'
 gem 'caxlsx_rails'
 gem 'bootstrap', '~> 4.5.0'
-gem 'carrierwave'
 gem 'mini_magick', '~> 5.1'
 gem 'cocoon'
 gem 'coffee-rails', '~> 4.2'
