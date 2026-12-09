@@ -6,7 +6,12 @@ require 'open-uri'
 require 'csv'
 require File.expand_path('../config', __FILE__)
 
-CONFIG = BuscadorConfig.new(File.expand_path('../config.yml', __FILE__))
+CONFIG = BuscadorConfig.new(
+  ENV.fetch(
+    'ENCICLOVIDA_CONFIG',
+    File.expand_path('../config.yml', __FILE__)
+  )
+)
 
 # Prioridades heredadas.
 # Se conservan temporalmente para compatibilidad.

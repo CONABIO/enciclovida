@@ -19,3 +19,42 @@ node_modules
 *.bak
 
 .DS_Store
+
+# Configuraciones privadas
+config/config.yml*
+!config/config.yml.example
+config/database.yml*
+!config/database.yml.example
+config/master.key
+config/credentials/*.key
+config/secrets.yml
+
+# Bases de datos e indices persistentes
+db/blurrily/
+db/redis/
+db/respaldos/
+db/sphinx/
+db/*.sqlite3*
+db/seeds.rb
+*.rdb
+*.trigrams
+
+# Archivos generados por la aplicacion
+public/assets/
+public/system/
+public/uploads/
+public/pdfs/
+public/validaciones_excel/
+public/validaciones/
+public/descargas_resultados/
+
+# Respaldos e historiales
+*.orig
+*.log
+*.dump.out
+hisotia.txt
+.rake_tasks~
+nohup.out
+pruebas_generales/
+tools/bitacoras/
+tools/naturalista/log/
