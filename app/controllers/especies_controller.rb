@@ -847,8 +847,25 @@ end
 
     when 'EspecieRegion'
       if criterio
-        condicion=atributos[:id].delete('[').delete(']').delete('"').split(',')
-        {:region_id => condicion[1].strip.to_i}
+        identificador = atributos[:id]
+        claves = identificador.is_a?(Array) ? identificador : JSON.parse(identificador.to_s)
+
+        unless claves.is_a?(Array) && claves.size == 3 &&
+               claves.all? { |clave| clave.to_s.match?(/\A[0-9]+\z/) }
+          raise ArgumentError, 'Identificador de distribucion invalido'
+        end
+
+        especie_id, region_id, tipo_distribucion_id = claves.map(&:to_i)
+
+        unless especie_id == @especie.id
+          raise ArgumentError, 'La distribucion no pertenece al taxon'
+        end
+
+        {
+          especie_id: especie_id,
+          region_id: region_id,
+          tipo_distribucion_id: tipo_distribucion_id
+        }
       else
         nuevo ? {:especie_id => @especie.id, :region_id => atributos[:region_id], :tipo_distribucion_id => atributos[:tipo_distribucion_id],
                  :observaciones => atributos[:observaciones]} :
