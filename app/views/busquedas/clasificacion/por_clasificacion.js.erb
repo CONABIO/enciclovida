@@ -16,4 +16,4 @@ arbol = nodo
 end
 end
 %>
-<%= arbol.to_json.html_safe %>
+<%= raw json_escape(arbol.to_json) %>

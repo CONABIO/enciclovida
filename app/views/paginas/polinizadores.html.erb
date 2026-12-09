@@ -8,7 +8,7 @@
       settings.url_original = "<%= request.url %>";
       settings.totales = <%= @totales %>;
 
-      POR_CATEGORIA = <%=raw @por_categoria.to_json %>;
+      POR_CATEGORIA = <%=raw json_escape(@por_categoria.to_json) %>;
       
       datos_descarga = {};
       datos_descarga.url = settings.url_original;

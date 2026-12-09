@@ -61,7 +61,7 @@
   <% end %>
 
   <script>
-      var resp = <%= raw @resp.to_json %>; /*??*/
+      var resp = <%= raw json_escape(@resp.to_json) %>; /*??*/
 
       $(document).ready(function() {
           tooltip("#contenedor_especies .btn-title");

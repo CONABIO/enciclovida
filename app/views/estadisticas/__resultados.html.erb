@@ -18,7 +18,7 @@
     </div>
     <script type="text/javascript" charset="utf-8">
         // START: Función que comenzará a dibujar la gráfica en la vista, recibe las estadisticas en un formato generado por Rails
-        start(<%=raw @totales_estadisticas.to_json %>);
+        start(<%=raw json_escape(@totales_estadisticas.to_json) %>);
     </script>
   </div>
 

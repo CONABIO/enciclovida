@@ -1,7 +1,7 @@
 <%= content_for :delayedjs do %>
   <script type="text/javascript">
       $(document).ready(function(){
-          asignaFiltros(<%=raw params.to_json %>);
+          asignaFiltros(<%=raw json_escape(params.to_json) %>);
       });
   </script>
 <% end %>

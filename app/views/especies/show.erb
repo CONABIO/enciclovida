@@ -3,7 +3,7 @@
   <%= javascript_include_tag 'especies/especies', 'data-turbolinks-track' => true %>
 
   <script type="text/javascript" charset="utf-8" data-turbolinks-track="true">
-      opciones = <%=raw @datos.to_json %>;
+      opciones = <%=raw json_escape(@datos.to_json) %>;
   </script>
 <% end %>
 

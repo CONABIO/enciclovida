@@ -15,7 +15,7 @@
       settings.totales = <%= @totales %>;
       settings.nop = (settings.totales/10) + 1;
 
-      POR_CATEGORIA = <%=raw @por_categoria.to_json %>;
+      POR_CATEGORIA = <%=raw json_escape(@por_categoria.to_json) %>;
       //Variable globar para poder saber cuales datos descargar
       datos_descarga = {};
       datos_descarga.url = settings.url_original;

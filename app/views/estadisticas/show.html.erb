@@ -15,7 +15,7 @@
     <script type="text/javascript">
         $(document).ready(function(){
 
-            var SET_PARAMS = <%=raw @setParams.to_json %>;
+            var SET_PARAMS = <%=raw json_escape(@setParams.to_json) %>;
 
             // Escogio de grupo iconico
             if (SET_PARAMS.id != undefined && SET_PARAMS.nombre == undefined)
