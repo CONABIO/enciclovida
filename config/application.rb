@@ -52,7 +52,14 @@ FUZZY_NOM_CIEN = BlurrilyResilientClient.new(
 module Buscador
   class Application < Rails::Application
 
-    config.load_defaults 6.1
+    config.load_defaults 7.0
+
+    # Compatibilidad durante la transicion de cookies y sesiones.
+    config.action_dispatch.cookies_serializer = :hybrid
+    config.active_support.key_generator_hash_digest_class = OpenSSL::Digest::SHA1
+
+    # Mantener el procesador de imagenes disponible en Docker.
+    config.active_storage.variant_processor = :mini_magick
 
     Encoding.default_external = Encoding::UTF_8
     Encoding.default_internal = Encoding::UTF_8
