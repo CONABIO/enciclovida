@@ -316,7 +316,7 @@ class Geoportal::Snib < GeoportalAbs
   # REVISADO: Comprime el kml a kmz
  def kmz(ruta)
     archivo_kmz = "#{ruta}.kmz"
-    Zip::File.open(archivo_kmz, Zip::File::CREATE) do |zipfile|
+    Zip::File.open(archivo_kmz, create: true) do |zipfile|
       zipfile.add(File.basename("#{ruta}.kml"), "#{ruta}.kml")
     end
   end

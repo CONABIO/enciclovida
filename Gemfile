@@ -14,7 +14,7 @@ gem 'ancestry',
     git: 'https://github.com/calonsot/ancestry.git',
     ref: 'bfadb2c'
 
-gem 'caxlsx'
+gem 'caxlsx', '~> 4.3'
 gem 'caxlsx_rails'
 gem 'bootstrap', '~> 4.5.0'
 gem 'mini_magick', '~> 5.1'
@@ -61,9 +61,9 @@ gem 'rake', '>= 12.3.3'
 gem 'recaptcha', require: 'recaptcha/rails'
 gem 'rest-client', require: 'rest_client'
 gem 'rinku', require: 'rails_rinku'
-gem 'roo', require: 'roo'
-gem 'rubyXL', require: 'rubyXL'
-gem 'rubyzip', require: 'zip'
+gem 'roo', '~> 3.0', require: 'roo'
+gem 'rubyXL', '~> 3.4', '>= 3.4.35', require: 'rubyXL'
+gem 'rubyzip', '~> 3.4', require: 'zip'
 gem 'sass-rails', '~> 6.0'
 gem 'savon', '~> 2.17.5'
 gem 'seed_dump'
@@ -78,7 +78,6 @@ gem 'whenever', require: false
 # Generacion de PDF
 gem 'wicked_pdf', '~> 2.8'
 
-gem 'zip-zip'
 
 # ==========================================================
 # DOCUMENTACION
