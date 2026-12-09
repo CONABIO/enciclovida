@@ -52,7 +52,7 @@ FUZZY_NOM_CIEN = BlurrilyResilientClient.new(
 module Buscador
   class Application < Rails::Application
 
-    config.load_defaults 7.0
+    config.load_defaults 7.1
 
     # Compatibilidad durante la transicion de cookies y sesiones.
     config.action_dispatch.cookies_serializer = :hybrid
