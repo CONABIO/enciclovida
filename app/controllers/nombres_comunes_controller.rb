@@ -62,25 +62,21 @@ class NombresComunesController < ApplicationController
   end
 
   def buscar
-    referencia = NombreComun.all.order('nombre_comun ASC')
     @q = params[:q].to_s
+    @nombresComunes = ''
+
     if @q.present?
-      nombresComunes = referencia.select(:nombre_comun).where("lower_unaccent(nombre_comun) LIKE lower_unaccent(?)", "%#{@q}%")
+      @nombresComunes = NombreComun
+        .where("NomComun COLLATE utf8_unicode_ci LIKE ?", "%#{NombreComun.sanitize_sql_like(@q)}%")
+        .order(:nombre_comun)
+        .limit(1)
+        .pluck(:nombre_comun)
+        .first.to_s
     end
-    @nombresComunes=''
-    #@nombresComunes.page(params[:page])
+
     respond_to do |format|
-      format.html {@nombresComunes=nombresComunes.first.nombre_comun}
-      format.json do
-        #haml_pretty do
-        nombresComunes.each do |nc|
-          #nc.html=view_context.render_in_format(:html, :partial => 'escogio', :object => nc).gsub(/\n/, '')
-          #@users[i].html = view_context.render_in_format(:html, :partial => "users/chooser", :object => user).gsub(/\n/, '')
-          #@nombresComunes+=nc.nombre_comun
-          #end
-        end
-        render :json => nombresComunes.first.nombre_comun.to_json
-      end
+      format.html
+      format.json { render json: @nombresComunes.to_json }
     end
   end
 
