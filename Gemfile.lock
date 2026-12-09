@@ -326,7 +326,7 @@ GEM
     prettyprint (0.2.1)
     prism (2.1.0)
     public_suffix (4.0.3)
-    puma (6.6.1)
+    puma (7.2.4)
       nio4r (~> 2.0)
     raabro (1.5.0)
     racc (1.8.1)
@@ -546,7 +546,7 @@ DEPENDENCIES
   nokogiri (>= 1.13.9, < 2.0)
   optimist
   pg (~> 1.5.0)
-  puma (~> 6.0)
+  puma (~> 7.2.3)
   rack (~> 3.2.0)
   rack-session (~> 2.0)
   rackup (~> 2.0)
