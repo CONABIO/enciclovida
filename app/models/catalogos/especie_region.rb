@@ -11,7 +11,7 @@ class EspecieRegion < ActiveRecord::Base
   validates_presence_of :especie_id, :region_id
 
   belongs_to :region, :foreign_key => Region.attribute_alias(:id)
-  belongs_to :especie
+  belongs_to :especie, foreign_key: :IdNombre, primary_key: :IdNombre
   belongs_to :tipo_distribucion, -> {
     if I18n.locale.present?
       I18n.locale.to_s == 'es-cientifico' ? distribuciones_vista_especialistas : distribuciones_vista_general
