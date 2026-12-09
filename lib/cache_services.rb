@@ -130,6 +130,10 @@ module CacheServices
 
   # REVISADO: Guarda los nombres comunes y científico en redis
 def guarda_redis(opc={})
+    solo_local = opc.fetch(:solo_local, false)
+    actualizar_fuzzy = !solo_local && opc.fetch(:actualizar_fuzzy, true)
+    consumir_servicios = !solo_local && opc.fetch(:consumir_servicios, true)
+    borrar_previos = opc.fetch(:borrar_previos, true)
   # Determina el loader a utilizar
   loader =
     if opc[:loader].present?
@@ -144,13 +148,13 @@ def guarda_redis(opc={})
     # Los taxones eliminados no deben aparecer en el autocomplete
     unless self.EstadoRegistro == 1
       borra_redis(loader)
-      borra_fuzzy_match
+      borra_fuzzy_match if actualizar_fuzzy
       return
     end
 
     nombres_indexables = nombres_comunes_para_indexacion
     # Suma la visita únicamente cuando corresponde
-    suma_visita unless opc[:sin_visita]
+    suma_visita unless opc[:sin_visita] || solo_local
 
     # Limpia variables temporales/cacheadas
     self.x_foto_principal = nil
@@ -161,19 +165,19 @@ def guarda_redis(opc={})
     self.x_nombres_comunes_todos = []
 
     # Actualiza fuzzy match para nombres científicos
-    if opc[:loader].nil?
+    if actualizar_fuzzy && opc[:loader].nil?
       borra_fuzzy_match
       FUZZY_NOM_CIEN.put(nombre_cientifico.strip, id)
     end
 
     # Borra los registros actuales de esta especie
-    borra_redis(loader)
+    borra_redis(loader) if borrar_previos
 
     # Guarda el nombre científico.
     # consumir_servicios mantiene el comportamiento existente de asigna_redis.
     loader.add(
       asigna_redis(
-        opc.merge(consumir_servicios: true)
+        opc.merge(consumir_servicios: consumir_servicios)
       )
     )
 
@@ -200,7 +204,7 @@ def guarda_redis(opc={})
           )
         )
 
-        FUZZY_NOM_COM.put(nombre, id_referencia) if opc[:loader].nil?
+        FUZZY_NOM_COM.put(nombre, id_referencia) if actualizar_fuzzy && opc[:loader].nil?
     end
   end
 
@@ -762,7 +766,18 @@ def guarda_redis(opc={})
     datos = {}
     datos[:data] = {}
 
-    guarda_fotos_nombres_servicios if opc[:consumir_servicios]
+    solo_local = opc.fetch(:solo_local, false)
+
+    if solo_local
+      self.x_nombre_comun_principal = adicional&.nombre_comun_principal
+      self.x_square_url = adicional&.foto_principal
+      self.x_lengua = nombres_comunes.find do |nc|
+        nc.nombre_comun.to_s.estandariza ==
+          x_nombre_comun_principal.to_s.estandariza
+      end&.lengua
+    elsif opc[:consumir_servicios]
+      guarda_fotos_nombres_servicios
+    end
     visitas = especie_estadisticas.visitas
 
     # Asigna si viene la peticion de nombre comun
@@ -806,7 +821,7 @@ def guarda_redis(opc={})
     # Caracteristicas de riesgo y conservacion, ambiente y distribucion
     cons_amb_dist = {}
 
-    caracteristicas = nom_cites_iucn_ambiente_prioritaria({iucn_ws: true})
+    caracteristicas = nom_cites_iucn_ambiente_prioritaria(iucn_ws: !solo_local)
     caracteristicas[:grupo1] << tipo_distribucion
 
     # Paso de la muerte para que solo itere sobre un hash
@@ -820,12 +835,33 @@ def guarda_redis(opc={})
 
     datos[:data][:cons_amb_dist] = cons_amb_dist
 
-    # Para saber cuantas fotos tiene
-    datos[:data][:fotos] = x_fotos_totales
+    if solo_local
+      # Estadisticas almacenadas localmente.
+      estadisticas = especie_estadisticas
+        .where(estadistica_id: [6, 7, 17, 19, 20, 21])
+        .group(:estadistica_id)
+        .sum(:conteo)
 
-    # Para saber si tiene algun geodato
-    geodatos = consulta_geodatos
-    datos[:data][:geodatos] = geodatos[:cuales]
+      datos[:data][:fotos] =
+        estadisticas.fetch(6, 0).to_i +
+        estadisticas.fetch(7, 0).to_i
+
+      geodatos = []
+
+      geodatos << "snib" if estadisticas.fetch(17, 0).to_i.positive?
+
+      observaciones =
+        estadisticas.fetch(19, 0).to_i +
+        estadisticas.fetch(20, 0).to_i
+
+      geodatos << "naturalista" if observaciones.positive?
+      geodatos << "geoserver" if estadisticas.fetch(21, 0).to_i.positive?
+
+      datos[:data][:geodatos] = geodatos
+    else
+      datos[:data][:fotos] = x_fotos_totales
+      datos[:data][:geodatos] = consulta_geodatos[:cuales]
+    end
 
     datos.stringify_keys
   end

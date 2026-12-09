@@ -14,7 +14,7 @@ class GeoportalAbs < ActiveRecord::Base
     bounds.gsub(/[BBOX()]/,'').split(',').map{ |a| a.split(' ').reverse.map{ |s| s.to_f } }
   end
   
-  def asigna_redis
+  def asigna_redis(geometrias: nil)
     asigna_redis_id
     self.redis[:data] = {}
     self.redis[:term] = I18n.transliterate(nombre_publico.limpia.downcase)
@@ -22,14 +22,14 @@ class GeoportalAbs < ActiveRecord::Base
     self.redis[:data][:region_id] = region_id
     self.redis[:data][:nombre_region] = nombre_publico
     self.redis[:data][:bounds] = bounds_formato
-    self.redis[:data][:geojson] = asigna_pixi_geojson
+    self.redis[:data][:geojson] = asigna_pixi_geojson(geometrias)
 
     redis.deep_stringify_keys!
   end
 
-  def guarda_redis
+  def guarda_redis(geometrias: nil)
     asigna_loader
-    asigna_redis
+    asigna_redis(geometrias: geometrias)
     loader.add(redis)
     Rails.logger.debug "[DEBUG] - Generando redis : #{redis}"
   end
@@ -64,10 +64,16 @@ class GeoportalAbs < ActiveRecord::Base
   end
 
   # Lee el archivo json para asignarlo en el campo geojson
-  def asigna_pixi_geojson
-    file = File.read(Rails.root.join('public', 'topojson', "#{tipo.estandariza}.geojson"))
-    json = JSON.parse(file)
-    json[region_id.to_s]
+  def asigna_pixi_geojson(geometrias = nil)
+    geometrias ||= JSON.parse(
+      File.read(
+        Rails.root.join(
+          'public', 'topojson', "#{tipo.estandariza}.geojson"
+        )
+      )
+    )
+
+    geometrias.fetch(region_id.to_s)
   end
 
 end
