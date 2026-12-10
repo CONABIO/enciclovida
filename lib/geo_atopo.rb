@@ -36,13 +36,23 @@ class GeoAtopo
 
   # Devuelve el topojson con un comando de linux
   def dame_topojson_system(opc = {})
-    res = system("geo2topo -q #{opc[:q]} #{opc[:i]} > #{opc[:tmp]}")
+    res = system(
+      'geo2topo',
+      '-q', opc[:q].to_s,
+      opc[:i].to_s,
+      out: opc[:tmp].to_s
+    )
 
     if res
-      res = system("toposimplify -p #{opc[:p]} #{opc[:tmp]} > #{opc[:o]}")
+      res = system(
+        'toposimplify',
+        '-p', opc[:p].to_s,
+        opc[:tmp].to_s,
+        out: opc[:o].to_s
+      )
     end
 
-    File.delete(opc[:tmp])
+    File.delete(opc[:tmp]) if File.exist?(opc[:tmp])
     res
   end
 end
