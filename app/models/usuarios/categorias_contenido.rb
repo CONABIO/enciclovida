@@ -4,6 +4,7 @@ class CategoriasContenido < ActiveRecord::Base
   self.primary_key = 'id'
 
   has_ancestry
+  include AncestryCompatibility
 
   has_many :roles_categorias_contenidos, :class_name=> 'RolCategoriasContenido', :foreign_key => :categorias_contenido_id
   has_many :roles, :through => :roles_categorias_contenidos, :source => :rol

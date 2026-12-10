@@ -8,6 +8,7 @@ class Pmc::Propiedad < ActiveRecord::Base
   has_many :criterios, :class_name => 'Pmc::Criterio', :foreign_key => :propiedad_id, dependent: :destroy, inverse_of: :propiedad
 
   has_ancestry
+  include AncestryCompatibility
 
   validates_presence_of :nombre_propiedad
   before_validation :valida_ancestry
