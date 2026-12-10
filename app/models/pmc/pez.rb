@@ -23,7 +23,7 @@ class Pmc::Pez < ActiveRecord::Base
   scope :select_categoria_taxonomica, -> { select("#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)} AS nombre_categoria_taxonomica") }
 
   scope :filtros_peces, -> { select_peces.distinct.left_joins(:criterios, :peces_propiedades, :adicional, :categoria_taxonomica).
-      order(con_estrella: :desc, valor_total: :asc, tipo_imagen: :asc).order("#{Especie.table_name}.#{Especie.attribute_alias(:nombre_cientifico)} ASC") }
+      order(con_estrella: :desc, valor_total: :asc, tipo_imagen: :asc).order(Especie.arel_table[Especie.attribute_alias(:nombre_cientifico)].asc) }
 
   scope :nombres_peces, -> { select([:especie_id, :nombre_cientifico, :nombres_comunes])}
   scope :nombres_cientificos_peces, -> { select(:especie_id).select("nombre_cientifico as label")}
