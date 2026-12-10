@@ -318,11 +318,16 @@ class ComentariosController < ApplicationController
       end
       if tax_especifica.length > 0
         or_taxa = []
+        valores_taxa = []
         tax_especifica.each do |e|
-          or_taxa << " #{Especie.attribute_alias(:id)} = #{e.especie_id}"
-          or_taxa << " #{Especie.attribute_alias(:ancestry_ascendente_directo)} LIKE '%#{e.especie_id}%' "
+          raise ArgumentError, 'Identificador taxonomico nulo' if e.especie_id.nil?
+
+          or_taxa << " #{Especie.attribute_alias(:id)} = ?"
+          or_taxa << " #{Especie.attribute_alias(:ancestry_ascendente_directo)} LIKE ?"
+          valores_taxa << e.especie_id
+          valores_taxa << "%#{e.especie_id}%"
         end
-        consulta = consulta.where(or_taxa.join(' OR '))
+        consulta = consulta.where(or_taxa.join(' OR '), *valores_taxa)
       end
 
       if contenido_especifico.length > 0
@@ -358,11 +363,16 @@ class ComentariosController < ApplicationController
       consulta = consulta.where('comentarios.estatus < ?', Comentario::OCULTAR)
       if tax_especifica.length > 0
         or_taxa = []
+        valores_taxa = []
         tax_especifica.each do |e|
-          or_taxa << " #{Especie.attribute_alias(:id)} = #{e.especie_id}"
-          or_taxa << " #{Especie.attribute_alias(:ancestry_ascendente_directo)} LIKE '%#{e.especie_id}%' "
-          end
-        consulta = consulta.where(or_taxa.join(' OR '))
+          raise ArgumentError, 'Identificador taxonomico nulo' if e.especie_id.nil?
+
+          or_taxa << " #{Especie.attribute_alias(:id)} = ?"
+          or_taxa << " #{Especie.attribute_alias(:ancestry_ascendente_directo)} LIKE ?"
+          valores_taxa << e.especie_id
+          valores_taxa << "%#{e.especie_id}%"
+        end
+        consulta = consulta.where(or_taxa.join(' OR '), *valores_taxa)
       end
       if contenido_especifico.length > 0
         consulta = consulta.where(:categorias_contenido_id => contenido_especifico.map(&:subtree_ids).flatten)
