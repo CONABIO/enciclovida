@@ -29,7 +29,7 @@ gem 'solid_queue'
 
 gem 'elasticsearch-model'
 gem 'elasticsearch-rails'
-gem 'devise', '~> 4.9'
+gem 'devise', '~> 5.0', '>= 5.0.4'
 gem 'exifr'
 gem 'font-awesome-rails', '4.7.0.9'
 gem 'formtastic'
