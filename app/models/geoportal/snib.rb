@@ -105,8 +105,8 @@ class Geoportal::Snib < GeoportalAbs
       case params[:formato]
       when 'json'
         carpeta = carpeta_geodatos
-        ruta = carpeta.join("#{equivalencias[params[:coleccion]][:archivo]}#{params[:taxon].nombre_cientifico.estandariza}")
-        ruta_archivo = "#{ruta}.#{params[:formato]}"
+        nombre = "#{equivalencias[params[:coleccion]][:archivo]}#{params[:taxon].nombre_cientifico.estandariza}"
+        ruta_archivo = ruta_geodatos(carpeta, nombre, params[:formato])
         
         # Si el archivo existe entonces ya no se consulta a la base ni se crea
         unless File.exist?(ruta_archivo)
@@ -119,8 +119,8 @@ class Geoportal::Snib < GeoportalAbs
         self.resp = { estatus: true, ruta_archivo: ruta_archivo }
       when 'kml'
         carpeta = carpeta_geodatos
-        ruta = carpeta.join("#{equivalencias[params[:coleccion]][:archivo]}#{params[:taxon].nombre_cientifico.estandariza}")
-        ruta_archivo = "#{ruta}.#{params[:formato]}"
+        nombre = "#{equivalencias[params[:coleccion]][:archivo]}#{params[:taxon].nombre_cientifico.estandariza}"
+        ruta_archivo = ruta_geodatos(carpeta, nombre, params[:formato])
         
         # Si el archivo existe entonces ya no se consulta a la base ni se crea
         unless File.exist?(ruta_archivo)
@@ -134,19 +134,20 @@ class Geoportal::Snib < GeoportalAbs
         self.resp = { estatus: true, ruta_archivo: ruta_archivo }
       when 'kmz'
         carpeta = carpeta_geodatos
-        ruta = carpeta.join("#{equivalencias[params[:coleccion]][:archivo]}#{params[:taxon].nombre_cientifico.estandariza}")
-        ruta_archivo = "#{ruta}.#{params[:formato]}"
+        nombre = "#{equivalencias[params[:coleccion]][:archivo]}#{params[:taxon].nombre_cientifico.estandariza}"
+        ruta_archivo = ruta_geodatos(carpeta, nombre, params[:formato])
 
         # Si el archivo existe entonces ya no se consulta a la base ni se crea
         unless File.exist?(ruta_archivo)
-          unless File.exist?("#{ruta}.kml")
+          ruta_kml = ruta_geodatos(carpeta, nombre, 'kml')
+          unless File.exist?(ruta_kml)
             self.registros = Geoportal::Snib.where(idnombrecatvalido: params[:catalogo_id], tipocoleccion: tipo_coleccion)
-            archivo = File.new("#{ruta}.kml", 'w+')
+            archivo = File.new(ruta_kml, 'w+')
             to_kml
             archivo.puts kml
             archivo.close
           end
-          kmz(ruta)
+          kmz(ruta_archivo.delete_suffix(".kmz"))
         end
 
         self.resp = { estatus: true, ruta_archivo: ruta_archivo }
@@ -248,9 +249,43 @@ class Geoportal::Snib < GeoportalAbs
 
   # REVISADO: Crea o devuleve la capreta de los geodatos
   def carpeta_geodatos
-    carpeta = Rails.root.join('public', 'geodatos', params[:taxon].id.to_s)
-    FileUtils.mkpath(carpeta, :mode => 0755) unless File.exist?(carpeta)
+    id = params[:taxon].id.to_s
+
+    unless id.match?(/\A[1-9][0-9]*\z/)
+      raise ArgumentError, 'Identificador de taxon invalido'
+    end
+
+    base = Rails.root.join('public', 'geodatos')
+    FileUtils.mkdir_p(base, mode: 0755)
+
+    carpeta = base.realpath.join(id)
+
+    if carpeta.symlink?
+      raise ArgumentError, 'Directorio geografico invalido'
+    end
+
+    FileUtils.mkdir_p(carpeta, mode: 0755)
     carpeta
+  end
+
+  def ruta_geodatos(carpeta, nombre, formato)
+    unless %w[json kml kmz].include?(formato)
+      raise ArgumentError, 'Formato geografico invalido'
+    end
+
+    if nombre.blank? || nombre.include?('/') ||
+       nombre.include?("\\") || nombre.include?("\0") ||
+       %w[. ..].include?(nombre)
+      raise ArgumentError, 'Nombre de archivo invalido'
+    end
+
+    ruta = carpeta.join("#{nombre}.#{formato}")
+
+    if ruta.symlink?
+      raise ArgumentError, 'Archivo geografico invalido'
+    end
+
+    ruta.to_s
   end
 
   # REVISADO: Transforma los ejemplares del SNIB a kml

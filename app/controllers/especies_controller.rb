@@ -589,7 +589,7 @@ def consulta_registros
 
         if @especie.jres[:estatus]
           if params[:formato] == 'json'
-            archivo = File.read(@especie.jres[:ruta_archivo])
+            archivo = lee_archivo_geografico(@especie.jres[:ruta_archivo])
 
             send_data archivo,
                       filename: @especie.jres[:ruta_archivo].split('/').last
@@ -624,7 +624,7 @@ def consulta_registros
 
       format.kml do
         if @especie.jres[:estatus]
-          archivo = File.read(@especie.jres[:ruta_archivo])
+          archivo = lee_archivo_geografico(@especie.jres[:ruta_archivo])
 
           send_data archivo,
                     filename: @especie.jres[:ruta_archivo].split('/').last
@@ -635,7 +635,7 @@ def consulta_registros
 
       format.kmz do
         if @especie.jres[:estatus]
-          archivo = File.read(@especie.jres[:ruta_archivo])
+          archivo = lee_archivo_geografico(@especie.jres[:ruta_archivo])
 
           send_data archivo,
                     filename: @especie.jres[:ruta_archivo].split('/').last
@@ -665,12 +665,24 @@ end
   #muestra las noticias de google Noticias ¬¬
   def noticias
     require 'rss'
+    require 'open-uri'
+    require 'uri'
 
-    #xml = HTTParty.get("https://news.google.com/news?q=#{@especie.nombre_cientifico.limpiar}&output=rss").body
-    #xml = Nokogiri::XML(open("https://news.google.com/news?q=#{@especie.nombre_cientifico.limpiar}&output=rss"))
-    url = "https://news.google.com/news?q=#{@especie.nombre_cientifico.limpiar}&output=rss&hl=es-419&gl=MX&ceid=MX:es-419"
+    url = URI::HTTPS.build(
+      host: 'news.google.com',
+      path: '/news',
+      query: URI.encode_www_form(
+        q: @especie.nombre_cientifico,
+        output: 'rss',
+        hl: 'es-419',
+        gl: 'MX',
+        ceid: 'MX:es-419'
+      )
+    )
+
     @noticias = ''
-    open(url) do |rss|
+
+    URI.open(url, open_timeout: 5, read_timeout: 10) do |rss|
       @noticias = RSS::Parser.parse(rss)
     end
   end
@@ -698,6 +710,19 @@ end
 
 
   private
+
+  def lee_archivo_geografico(ruta)
+    base = Rails.root.join('public', 'geodatos').realpath
+    archivo = Pathname.new(ruta.to_s).realpath
+
+    unless archivo.to_s.start_with?(base.to_s + File::SEPARATOR) &&
+           archivo.file? &&
+           %w[.json .kml .kmz].include?(archivo.extname)
+      raise ArgumentError, 'Ruta geografica invalida'
+    end
+
+    File.binread(archivo)
+  end
 
   def set_especie
     id = params[:id].split('-').first
