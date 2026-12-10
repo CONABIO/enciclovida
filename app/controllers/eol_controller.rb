@@ -27,9 +27,14 @@ class EolController < ApplicationController
     @photos = EolPhoto.search_eol(@q, :limit => limit, :eol_page_id => params[:eol_page_id])
     @photos = @photos[offset,per_page]
     
-    partial = params[:partial].to_s
-    partial = 'photo_list_form' unless %w(photo_list_form bootstrap_photo_list_form).include?(partial)    
-    render :partial => "photos/#{partial}", :locals => {
+    partial = case params[:partial].to_s
+              when 'bootstrap_photo_list_form'
+                'photos/bootstrap_photo_list_form'
+              else
+                'photos/photo_list_form'
+              end
+
+    render partial: partial, locals: {
       :photos => @photos, 
       :index => params[:index],
       :local_photos => false }
