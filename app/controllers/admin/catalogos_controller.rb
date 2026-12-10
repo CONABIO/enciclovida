@@ -77,14 +77,35 @@ class Admin::CatalogosController < Admin::AdminController
 
   # El ajax cuando edita los niveles de una catalogo
   def dame_nivel
-    nivel = params[:nivel]
-    if nivel.present? && (0..5).to_a.include?(nivel.to_i)
-      admin_catalogo = Admin::Catalogo.new(admin_catalogo_niveles_params)
-      admin_catalogo.ajax = true
-      render json: { estatus: true, resultados: admin_catalogo.send("dame_nivel#{nivel.to_i + 1}") }
-    else
-      render json: { estatus: false, msg: 'Parámetros incorrecto' }
+    nivel = params[:nivel].to_s
+
+    unless %w[0 1 2 3 4].include?(nivel)
+      return render json: {
+        estatus: false,
+        msg: 'Parámetros incorrecto'
+      }
     end
+
+    admin_catalogo = Admin::Catalogo.new(admin_catalogo_niveles_params)
+    admin_catalogo.ajax = true
+
+    resultados = case nivel
+                 when '0'
+                   admin_catalogo.dame_nivel1
+                 when '1'
+                   admin_catalogo.dame_nivel2
+                 when '2'
+                   admin_catalogo.dame_nivel3
+                 when '3'
+                   admin_catalogo.dame_nivel4
+                 when '4'
+                   admin_catalogo.dame_nivel5
+                 end
+
+    render json: {
+      estatus: true,
+      resultados: resultados
+    }
   end
 
 

@@ -196,12 +196,20 @@ class ValidacionesController < ApplicationController
   end
 
   def tipo_validacion
-    tipos = %w(simple avanzada)
+    tipo = case action_name
+           when 'simple'
+             ValidacionSimple
+           when 'avanzada'
+             ValidacionAvanzada
+           end
 
-    @modelo = if params[:action].present? && tipos.include?(params[:action])
-                {estatus: true, tipo_validacion: "Validacion#{params[:action].capitalize}".constantize}
+    @modelo = if tipo
+                { estatus: true, tipo_validacion: tipo }
               else
-                {estatus: false, msg: 'Lo sentimos, ocurrio un error en la acción que consultaste.'}
+                {
+                  estatus: false,
+                  msg: 'Lo sentimos, ocurrio un error en la acción que consultaste.'
+                }
               end
   end
 
