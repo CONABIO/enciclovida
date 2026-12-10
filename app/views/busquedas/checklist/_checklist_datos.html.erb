@@ -2,7 +2,7 @@
 
   <div class="mb-4">
     El presente listado fue generado en <%= link_to "EncicloVida", request_url, target: :_blank %>, el día <%= DateTime.now.strftime("%Y/%m/%d") %> y contiene lo siguiente:<br />
-    <%= @categorias_checklist.map{ |categoria| "#{categoria.nombre_categoria_taxonomica}: <b>#{categoria.totales}</b>" }.join(', ').html_safe %>
+    <%= safe_join(@categorias_checklist.map { |categoria| safe_join([String.new(categoria.nombre_categoria_taxonomica.to_s), ': ', content_tag(:b, String.new(categoria.totales.to_s))]) }, ', ') %>
     <hr />
   </div>
 

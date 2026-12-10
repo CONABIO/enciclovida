@@ -16,15 +16,15 @@ module ApplicationHelper
 				          end
 		            end.try(:capitalize)
 		
-		nombre_cientifico = "<i class='f-nom-cientifico'>#{taxon.nombre_cientifico}</i>"
+		nombre_cientifico = "<i class='f-nom-cientifico'>#{ERB::Util.html_escape(String.new(taxon.nombre_cientifico.to_s))}</i>"
 		
 		if params[:adicional_nom_cient].present?
-			nombre_cientifico += "&nbsp;&nbsp;#{params[:adicional_nom_cient]}"
+			nombre_cientifico += "&nbsp;&nbsp;#{sanitize(params[:adicional_nom_cient].to_s, tags: %w[i span], attributes: %w[class aria-hidden])}"
 		end
 		
 		if params[:solo_especies] || !taxon.especie_o_inferior?
 			cat = taxon.try(:nombre_categoria_taxonomica) || taxon.categoria_taxonomica.nombre_categoria_taxonomica
-			cat_taxonomica = "<text class='f-cat-tax'>#{cat}</text> "
+			cat_taxonomica = "<text class='f-cat-tax'>#{ERB::Util.html_escape(String.new(cat.to_s))}</text> "
 		end
 		
 		if I18n.locale.to_s == 'es-cientifico'
@@ -35,22 +35,22 @@ module ApplicationHelper
       end
 			case params[:render]
 				when 'title'
-					taxon.nombre_cientifico.sanitize.html_safe
+					ERB::Util.html_escape(String.new(taxon.nombre_cientifico.to_s))
 				when 'link', 'link-inline'
-					"<b><i>#{link_to nombre_cientifico.sanitize, especie_path(taxon), link_params}</i></b> #{taxon.nombre_autoridad} #{estatus}".html_safe
+					"<b><i>#{link_to nombre_cientifico.sanitize, especie_path(taxon), link_params}</i></b> #{ERB::Util.html_escape(String.new(taxon.nombre_autoridad.to_s))} #{estatus}".html_safe
 				when 'header'
-					"<h1 class='font-weight-bold'>#{cat_taxonomica unless taxon.especie_o_inferior?}#{nombre_cientifico} <small> #{taxon.nombre_autoridad} #{estatus}</small></h1>".html_safe
+					"<h1 class='font-weight-bold'>#{cat_taxonomica unless taxon.especie_o_inferior?}#{nombre_cientifico} <small> #{ERB::Util.html_escape(String.new(taxon.nombre_autoridad.to_s))} #{estatus}</small></h1>".html_safe
 				when 'inline'
-					"#{nombre_cientifico} #{taxon.nombre_autoridad}".html_safe
+					"#{nombre_cientifico} #{ERB::Util.html_escape(String.new(taxon.nombre_autoridad.to_s))}".html_safe
 				when 'arreglo-taxonomico'
-					"#{cat_taxonomica unless taxon.especie_o_inferior?} <b><i>#{link_to nombre_cientifico.sanitize, especie_path(taxon), link_params}</i></b> #{taxon.nombre_autoridad} #{estatus}".html_safe
+					"#{cat_taxonomica unless taxon.especie_o_inferior?} <b><i>#{link_to nombre_cientifico.sanitize, especie_path(taxon), link_params}</i></b> #{ERB::Util.html_escape(String.new(taxon.nombre_autoridad.to_s))} #{estatus}".html_safe
 				else
-					"#{nombre_cientifico} #{taxon.nombre_autoridad} #{estatus}".html_safe
+					"#{nombre_cientifico} #{ERB::Util.html_escape(String.new(taxon.nombre_autoridad.to_s))} #{estatus}".html_safe
 			end
 		
 		else   #vista general
 			nombre_cientifico = nombre_cientifico.limpiar({tipo: 'show'}) 
-			nombre_comun = "<b>#{nom_comun}</b>" if nom_comun.present?
+			nombre_comun = "<b>#{ERB::Util.html_escape(String.new(nom_comun.to_s))}</b>" if nom_comun.present?
 			
 			case params[:render]
 				when 'title'
@@ -68,7 +68,7 @@ module ApplicationHelper
 				when 'link-inline'
 					"#{nombre_comun} <b><i>#{link_to nombre_cientifico.sanitize.html_safe, especie_path(taxon), link_params}</i></b>".html_safe
 				when 'link-inline-clasificacion'
-					clasificacion = "<small class='border px-2 rounded text-capitalize'>#{taxon.nombre_categoria_taxonomica}</small>"
+					clasificacion = "<small class='border px-2 rounded text-capitalize'>#{ERB::Util.html_escape(String.new(taxon.nombre_categoria_taxonomica.to_s))}</small>"
 					"#{clasificacion} <b>#{nombre_comun} <i>#{link_to nombre_cientifico.sanitize.html_safe, especie_path(taxon), link_params}</i></b>".html_safe
 				else
 					"#{nombre_comun}#{'<br />' if nombre_comun.present?}#{nombre_cientifico}".html_safe

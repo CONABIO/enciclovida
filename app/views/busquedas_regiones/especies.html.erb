@@ -13,13 +13,13 @@
           <div class="dropdown flex-grow-0 ml-1">
             <a <%=  region_seleccionada ? 'class="btn btn-info flex-grow-0 nav-link text-white rounded-0 dropdown-toggle" href="#" data-toggle="dropdown" aria-expanded="false"'.html_safe : 'class="btn btn-info nav-link text-white rounded-0 dropdown-toggle disabled btn-title" title="Selecciona una región para obtener más información"'.html_safe %> ><i class="fa fa-info"></i></a>
             <div class="dropdown-menu dropdown-menu-right">
-              <%= ligas_mas_info(params[:nombre_region])[3,4].join.html_safe if region_seleccionada %>
+              <%= safe_join(ligas_mas_info(params[:nombre_region])[3,4]) if region_seleccionada %>
             </div>
           </div>
         </nav>
 
         <div class="w-100 mt-1 p-2 text-black-50" id="filtros-especies">
-          <%= filtrosEspecies(params).html_safe %>
+          <%= filtrosEspecies(params) %>
         </div>
       </div>
 

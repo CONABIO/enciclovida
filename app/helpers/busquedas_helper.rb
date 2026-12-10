@@ -484,53 +484,96 @@ end
 
   # Asigna los filtros de las especies en la busqueda por region
   def filtrosEspecies(params)
-    html = ''
+    elementos = []
 
-    if params[:especie_id].present?  # Grupos iconicos
-      grupo_ids = (@filtros[:animales] + @filtros[:plantas]).map{ |d| [d.id, d.nombre_cientifico] }.to_h
+    if params[:especie_id].present?
+      grupo_ids = (@filtros[:animales] + @filtros[:plantas]).map do |d|
+        [d.id, d.nombre_cientifico]
+      end.to_h
 
       if grupo_ids.key?(params[:especie_id].to_i)
-        html << "<span class='#{grupo_ids[params[:especie_id].to_i].estandariza}-ev-icon mx-2 btn-title' title='#{grupo_ids[params[:especie_id].to_i]}'></span>"
+        nombre = grupo_ids[params[:especie_id].to_i]
+
+        elementos << content_tag(
+          :span, '',
+          class: "#{nombre.estandariza}-ev-icon mx-2 btn-title",
+          title: String.new(nombre.to_s)
+        )
       end
     end
 
-    if params[:dist].present? && params[:dist].any?  # Tipo de distribucion
-      dist = @filtros[:tipos_distribuciones].map{ |d| [d.id, d.descripcion] }.to_h 
+    if params[:dist].present? && params[:dist].any?
+      dist = @filtros[:tipos_distribuciones].map do |d|
+        [d.id, d.descripcion]
+      end.to_h
+
       ids = params[:dist].map(&:to_i) & dist.keys
 
       ids.each do |i|
-        html << "<span class='#{dist[i].estandariza}-ev-icon btn-title'' title='#{dist[i]}'></span>"
+        elementos << content_tag(
+          :span, '',
+          class: "#{dist[i].estandariza}-ev-icon btn-title",
+          title: String.new(dist[i].to_s)
+        )
       end
     end
 
-    if params[:edo_cons].present? && params[:edo_cons].any?  # Especies en riesgo y comercio int.
-      edo_cons = @filtros[:nom_cites_iucn_todos].values.flatten.map{ |e| [e.id, e.descripcion] }.to_h 
+    if params[:edo_cons].present? && params[:edo_cons].any?
+      edo_cons = @filtros[:nom_cites_iucn_todos].values.flatten.map do |e|
+        [e.id, e.descripcion]
+      end.to_h
+
       ids = params[:edo_cons].map(&:to_i) & edo_cons.keys
 
       ids.each do |i|
-        html << "<span class='#{edo_cons[i].estandariza}-ev-icon btn-title'' title='#{edo_cons[i]}'></span>"
+        elementos << content_tag(
+          :span, '',
+          class: "#{edo_cons[i].estandariza}-ev-icon btn-title",
+          title: String.new(edo_cons[i].to_s)
+        )
       end
     end
 
-    if params[:ambiente].present? && params[:ambiente].any?  # Ambiente
-      ambiente = @filtros[:ambientes].map{ |a| [a.id, a.descripcion] }.to_h 
+    if params[:ambiente].present? && params[:ambiente].any?
+      ambiente = @filtros[:ambientes].map do |a|
+        [a.id, a.descripcion]
+      end.to_h
+
       ids = params[:ambiente].map(&:to_i) & ambiente.keys
 
       ids.each do |i|
-        html << "<span class='#{ambiente[i].estandariza}-ev-icon btn-title'' title='#{ambiente[i]}'></span>"
+        elementos << content_tag(
+          :span, '',
+          class: "#{ambiente[i].estandariza}-ev-icon btn-title",
+          title: String.new(ambiente[i].to_s)
+        )
       end
     end
 
-    if params[:uso].present? && params[:uso].any?  # Usos
-      uso = @filtros[:usos].map{ |u| ["#{u.nivel1}-#{u.nivel2}-#{u.nivel3}-#{u.nivel4}-#{u.nivel5}-#{u.nivel6}-#{u.nivel7}", u.descripcion] }.to_h 
+    if params[:uso].present? && params[:uso].any?
+      uso = @filtros[:usos].map do |u|
+        ["#{u.nivel1}-#{u.nivel2}-#{u.nivel3}-#{u.nivel4}-#{u.nivel5}-#{u.nivel6}-#{u.nivel7}", u.descripcion]
+      end.to_h
+
       ids = params[:uso] & uso.keys
 
       ids.each do |i|
-        html << "<i class='btn-title mx-2' title='#{uso[i]}'>#{uso[i]}</i>"
+        elementos << content_tag(
+          :i, String.new(uso[i].to_s),
+          class: 'btn-title mx-2',
+          title: String.new(uso[i].to_s)
+        )
       end
     end
 
-    html.present? ? "<b>Filtros aplicados: </b>" << html : "<b>No se ha aplicado ningún filtro aún</b>"
+    if elementos.present?
+      safe_join([
+        content_tag(:b, 'Filtros aplicados: '),
+        safe_join(elementos)
+      ])
+    else
+      content_tag(:b, 'No se ha aplicado ningún filtro aún')
+    end
   end
 
   #Polinizadores

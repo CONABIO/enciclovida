@@ -21,63 +21,69 @@ module ListasHelper
 
   # Checkbox para la creacion o edicion
   def checkboxColumnas(columnas = nil)
-    checkBoxes = ''
-    contador=0
+    grupos = [
+      ['Columnas generales', Lista::COLUMNAS_GENERALES, 'generales'],
+      ['Categorías de riesgo y comercio internacional', Lista::COLUMNAS_RIESGO_COMERCIO, 'generales'],
+      ['Categorías a exportar', Lista.columnas_categorias, 'categorias']
+    ]
 
-    checkBoxes << '<p><strong>Columnas generales</strong></p>'
-    Lista::COLUMNAS_GENERALES.each do |c|
-      checkBoxes << '<br>' if contador%2 == 0 && contador != 0   #para darle un mejor espacio
-      if columnas.present?
-        checkBoxes << check_box_tag('columnas[]', c, columnas.include?(c)) + " #{t("listas_columnas.generales.#{c}")} "
-      else
-        checkBoxes << check_box_tag('columnas[]', c, false) + " #{t("listas_columnas.generales.#{c}")} "
+    elementos = []
+
+    grupos.each do |titulo, opciones, traduccion|
+      elementos << content_tag(:p, content_tag(:strong, titulo))
+
+      opciones.each_with_index do |c, indice|
+        elementos << tag.br if indice.positive? && indice.even?
+
+        seleccionado = columnas.present? && columnas.include?(c)
+
+        elementos << check_box_tag('columnas[]', c, seleccionado)
+        elementos << " #{String.new(t("listas_columnas.#{traduccion}.#{c}").to_s)} "
       end
-      contador+=1
     end
 
-    contador=0
-
-    checkBoxes << '<p><strong>Categorías de riesgo y comercio internacional</strong></p>'
-    Lista::COLUMNAS_RIESGO_COMERCIO.each do |c|
-      checkBoxes << '<br>' if contador%2 == 0 && contador != 0   #para darle un mejor espacio
-      if columnas.present?
-        checkBoxes << check_box_tag('columnas[]', c, columnas.include?(c)) + " #{t("listas_columnas.generales.#{c}")} "
-      else
-        checkBoxes << check_box_tag('columnas[]', c, false) + " #{t("listas_columnas.generales.#{c}")} "
-      end
-      contador+=1
-    end
-
-    contador=0
-
-    checkBoxes << '<p><strong>Categorías a exportar</strong></p>'
-    Lista.columnas_categorias.each do |c|
-      checkBoxes << '<br>' if contador%2 == 0 && contador != 0   #para darle un mejor espacio
-      if columnas.present?
-        checkBoxes << check_box_tag('columnas[]', c, columnas.include?(c)) + " #{t("listas_columnas.categorias.#{c}")} "
-      else
-        checkBoxes << check_box_tag('columnas[]', c, false) + " #{t("listas_columnas.categorias.#{c}")} "
-      end
-      contador+=1
-    end
-    checkBoxes.html_safe
+    safe_join(elementos)
   end
 
   # Listas para agregar taxones
   def dameListas(listas)
     if listas.length > 0
-      opciones = ''
+      opciones = listas.map do |lista|
+        nombre = truncate(
+          String.new(lista.nombre_lista.to_s),
+          length: 40,
+          escape: false
+        )
 
-      # Se hizo de esta forma ya que es mejor poner el conteo de los taxones en las listas
-      listas.each do |lista|
-        opciones+= "<option value='#{lista.id}'>#{truncate(lista.nombre_lista, :length => 40)} "
-        opciones+= "(#{lista.cadena_especies.present? ? lista.cadena_especies.split(',').count : 0 } taxones)</option>"
+        total = lista.cadena_especies.present? ?
+          lista.cadena_especies.split(',').count : 0
+
+        ["#{nombre} (#{total} taxones)", lista.id]
       end
 
-      "<br><i>Puedes a&ntilde;adir taxones a más de una lista. (tecla Ctrl)</i><br>
-              #{select_tag('listas[]', opciones.html_safe, :multiple => true, :size => (listas.length if listas.length <= 5 || 5), :style => 'width: 380px;')}<br><br>"
+      safe_join([
+        tag.br,
+        content_tag(:i, 'Puedes añadir taxones a más de una lista. (tecla Ctrl)'),
+        tag.br,
+        select_tag(
+          'listas[]',
+          options_for_select(opciones),
+          multiple: true,
+          size: listas.length,
+          style: 'width: 380px;'
+        ),
+        tag.br,
+        tag.br
+      ])
     else
-      "<br><i>Aún no has creado ninguna lista. ¿Quieres #{link_to 'crear una', new_lista_url}?</i>"
+      safe_join([
+        tag.br,
+        content_tag(:i, safe_join([
+          'Aún no has creado ninguna lista. ¿Quieres ',
+          link_to('crear una', new_lista_url),
+          '?'
+        ]))
+      ])
     end
   end
 end

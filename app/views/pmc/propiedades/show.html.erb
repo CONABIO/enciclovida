@@ -11,7 +11,7 @@
       <i>Esta propiedad es un elemento padre</i>
     <% else %>
       <i>Propiedades más arriba:</i>
-      <%= @propiedad.ancestors.map { |p| link_to(p.nombre_propiedad, p) }.join(', ').html_safe %>
+      <%= safe_join(@propiedad.ancestors.map { |p| link_to(String.new(p.nombre_propiedad.to_s), p) }, ', ') %>
     <% end %>
 
     <hr />
@@ -21,7 +21,7 @@
       if hijos.any?
     %>
       <i>Hijos de esta propiedad:</i>
-      <%= hijos.map { |p| link_to(p.nombre_propiedad, p) }.join(', ').html_safe %>
+      <%= safe_join(hijos.map { |p| link_to(String.new(p.nombre_propiedad.to_s), p) }, ', ') %>
     <% else %>
       <i>Propiedades más abajo:</i> Esta propiedad no tiene hijos directos
     <% end %>

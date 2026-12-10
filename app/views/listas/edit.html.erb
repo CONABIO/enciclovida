@@ -1,5 +1,5 @@
 <% content_for(:title) do %>
-    <%= @titulo="Editando: <br><br>#{@lista.nombre_lista}".html_safe %>
+    <%= @titulo = safe_join(["Editando: ", tag.br, tag.br, String.new(@lista.nombre_lista.to_s)]) %>
 <% end %>
 
 <div class="titulo">

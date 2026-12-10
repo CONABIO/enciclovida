@@ -6,4 +6,5 @@
 <%= dameDistribucionLiteratura(@especie, { app: params[:app] }) %>
 <%= dameEspecieBibliografias(@especie) %>
 <%= dameOtrosAtributos(@especie) %>
-<%= "<p><strong>Identificador único</strong><ul><li>#{@especie.scat.catalogo_id}</li></ul></p>".html_safe %>
+<p><strong>Identificador único</strong></p>
+<ul><li><%= String.new(@especie.scat.catalogo_id.to_s) %></li></ul>
