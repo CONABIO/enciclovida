@@ -19,15 +19,15 @@ class Catalogo < ActiveRecord::Base
   alias_attribute :nivel6, :Nivel6
   alias_attribute :nivel7, :Nivel7
 
-  scope :nom, -> { where(nivel1: 4, nivel2: 1).where("#{attribute_alias(:nivel3)} > 0") }
-  scope :iucn, -> { where(nivel1: 4, nivel2: 2).where("#{attribute_alias(:nivel3)} > 0").where.not(descripcion: 'Riesgo bajo (LR): Dependiente de conservación (cd)') }
-  scope :cites, -> { where(nivel1: 4, nivel2: 3).where("#{attribute_alias(:nivel3)} > 0") }
-  scope :prioritarias, -> { where(nivel1: 4, nivel2: 4).where("#{attribute_alias(:nivel3)} > 0") }
-  scope :prioritarias_conabio, -> {where(nivel1:4, nivel2:5).where("#{attribute_alias(:nivel3)} > 0")}
-  scope :ambientes, -> { where(nivel1: 2, nivel2: 6).where("#{attribute_alias(:nivel3)} > 0").where.not(descripcion: AMBIENTE_EQUIV_MARINO) }
+  scope :nom, -> { where(nivel1: 4, nivel2: 1).where(arel_table[:Nivel3].gt(0)) }
+  scope :iucn, -> { where(nivel1: 4, nivel2: 2).where(arel_table[:Nivel3].gt(0)).where.not(descripcion: 'Riesgo bajo (LR): Dependiente de conservación (cd)') }
+  scope :cites, -> { where(nivel1: 4, nivel2: 3).where(arel_table[:Nivel3].gt(0)) }
+  scope :prioritarias, -> { where(nivel1: 4, nivel2: 4).where(arel_table[:Nivel3].gt(0)) }
+  scope :prioritarias_conabio, -> {where(nivel1:4, nivel2:5).where(arel_table[:Nivel3].gt(0))}
+  scope :ambientes, -> { where(nivel1: 2, nivel2: 6).where(arel_table[:Nivel3].gt(0)).where.not(descripcion: AMBIENTE_EQUIV_MARINO) }
   scope :usos, -> { where(id: USOS).order(:descripcion) }
-  scope :evaluacion_conabio, -> { where(nivel1: 4, nivel2: 6).where("#{attribute_alias(:nivel3)} > 0").where("#{attribute_alias(:nivel3)} < 4") }
-  scope :formas_crecimiento, -> { where(nivel1: 18, nivel3: 0).where("#{attribute_alias(:nivel2)} > 0").order(:descripcion) }
+  scope :evaluacion_conabio, -> { where(nivel1: 4, nivel2: 6).where(arel_table[:Nivel3].gt(0)).where(arel_table[:Nivel3].lt(4)) }
+  scope :formas_crecimiento, -> { where(nivel1: 18, nivel3: 0).where(arel_table[:Nivel2].gt(0)).order(:descripcion) }
   
   scope :con_taxones, -> { includes(:transforma_nombres) }
 

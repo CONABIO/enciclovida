@@ -7,14 +7,36 @@ class Admin::Catalogo < Catalogo
 
   before_save :verifica_niveles
 
-  scope :select_concat_niveles, -> { select(:id, :descripcion, :nivel1, :nivel2, :nivel3, :nivel4, :nivel5).select("CONCAT(LPAD(#{attribute_alias(:nivel1)},2,'*'),LPAD(#{attribute_alias(:nivel2)},2,'*'),LPAD(#{attribute_alias(:nivel3)},2,'*'),LPAD(#{attribute_alias(:nivel4)},2,'*'),LPAD(#{attribute_alias(:nivel5)},2,'*')) AS niveles") }
-  scope :select_index, -> { select("COUNT(#{Admin::EspecieCatalogo.table_name}.#{Admin::EspecieCatalogo.attribute_alias(:especie_id)}) AS totales").select_concat_niveles }
+  scope :select_concat_niveles, -> {
+    niveles = (1..5).map do |nivel|
+      Arel::Nodes::NamedFunction.new(
+        'LPAD',
+        [
+          arel_table["Nivel#{nivel}"],
+          Arel::Nodes.build_quoted(2),
+          Arel::Nodes.build_quoted('*')
+        ]
+      )
+    end
+
+    concatenacion = Arel::Nodes::NamedFunction.new('CONCAT', niveles)
+
+    select(:id, :descripcion, :nivel1, :nivel2, :nivel3, :nivel4, :nivel5)
+      .select(concatenacion.as('niveles'))
+  }
+  scope :select_index, -> {
+    columna = Admin::EspecieCatalogo.arel_table[
+      Admin::EspecieCatalogo.attribute_alias(:especie_id)
+    ]
+
+    select(columna.count.as('totales')).select_concat_niveles
+  }
   scope :usos, -> { where(nivel1: 11) }
   scope :catalogos_ordenados, -> { select(:id, :descripcion).select_concat_niveles.usos.order("niveles ASC") }
 
   # Para hacer el query con o sin filtros
   def query_index
-    query = Admin::Catalogo.select_index.left_joins(:especies_catalogo).group("#{Admin::Catalogo.table_name}.#{Admin::Catalogo.attribute_alias(:id)}").order("niveles ASC, #{Admin::Catalogo.attribute_alias(:descripcion)} ASC")
+    query = Admin::Catalogo.select_index.left_joins(:especies_catalogo).group(Admin::Catalogo.arel_table[:IdCatNombre]).order(Arel.sql('niveles ASC'), Admin::Catalogo.arel_table[:Descripcion].asc)
 
     query = query.where(nivel1: nivel1) if nivel1.present?
 
@@ -23,34 +45,34 @@ class Admin::Catalogo < Catalogo
         self.nombre_cientifico = Especie.find(especie_id).nombre_cientifico
       end
 
-      query = query.where("#{Admin::EspecieCatalogo.table_name}.#{Admin::EspecieCatalogo.attribute_alias(:especie_id)}=?", especie_id)
+      query = query.where(Admin::EspecieCatalogo.arel_table[Admin::EspecieCatalogo.attribute_alias(:especie_id)].eq(especie_id))
     end
 
     query
   end
 
   def dame_nivel1
-    Admin::Catalogo.where(nivel2: 0, nivel3: 0, nivel4: 0, nivel5: 0).where("#{Catalogo.attribute_alias(:nivel1)} > ?", 0).order(:descripcion).map{ |c| [c.descripcion, c.nivel1] }
+    Admin::Catalogo.where(nivel2: 0, nivel3: 0, nivel4: 0, nivel5: 0).where(Admin::Catalogo.arel_table[:Nivel1].gt(0)).order(:descripcion).map{ |c| [c.descripcion, c.nivel1] }
   end
 
   def dame_nivel2
     return [] unless (nivel2.present? || ajax.present?)
-    Admin::Catalogo.where(nivel1: nivel1, nivel3: 0, nivel4: 0, nivel5: 0).where("#{Catalogo.attribute_alias(:nivel2)} > ?", 0).order(:descripcion).map{ |c| [c.descripcion, c.nivel2] }
+    Admin::Catalogo.where(nivel1: nivel1, nivel3: 0, nivel4: 0, nivel5: 0).where(Admin::Catalogo.arel_table[:Nivel2].gt(0)).order(:descripcion).map{ |c| [c.descripcion, c.nivel2] }
   end
 
   def dame_nivel3
     return [] unless (nivel3.present? || ajax.present?)
-    Admin::Catalogo.where(nivel1: nivel1, nivel2: nivel2, nivel4: 0, nivel5: 0).where("#{Catalogo.attribute_alias(:nivel3)} > ?", 0).order(:descripcion).map{ |c| [c.descripcion, c.nivel3] }
+    Admin::Catalogo.where(nivel1: nivel1, nivel2: nivel2, nivel4: 0, nivel5: 0).where(Admin::Catalogo.arel_table[:Nivel3].gt(0)).order(:descripcion).map{ |c| [c.descripcion, c.nivel3] }
   end
 
   def dame_nivel4
     return [] unless (nivel4.present? || ajax.present?)
-    Admin::Catalogo.where(nivel1: nivel1, nivel2: nivel2, nivel3: nivel3, nivel5: 0).where("#{Catalogo.attribute_alias(:nivel4)} > ?", 0).order(:descripcion).map{ |c| [c.descripcion, c.nivel4] }
+    Admin::Catalogo.where(nivel1: nivel1, nivel2: nivel2, nivel3: nivel3, nivel5: 0).where(Admin::Catalogo.arel_table[:Nivel4].gt(0)).order(:descripcion).map{ |c| [c.descripcion, c.nivel4] }
   end
 
   def dame_nivel5
     return [] unless (nivel5.present? || ajax.present?)
-    Admin::Catalogo.where(nivel1: nivel1, nivel2: nivel2, nivel3: nivel3, nivel4: nivel4).where("#{Catalogo.attribute_alias(:nivel5)} > ?", 0).order(:descripcion).map{ |c| [c.descripcion, c.nivel5] }
+    Admin::Catalogo.where(nivel1: nivel1, nivel2: nivel2, nivel3: nivel3, nivel4: nivel4).where(Admin::Catalogo.arel_table[:Nivel5].gt(0)).order(:descripcion).map{ |c| [c.descripcion, c.nivel5] }
   end
 
   def self.dame_todos_ordenados
