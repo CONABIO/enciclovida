@@ -35,9 +35,41 @@ Arachnida Insecta Mollusca Crustacea Annelida Myriapoda Echinodermata Cnidaria P
   end
 
   # REVISADO: Filtros de tipos de distribucion
+
+  # Valida identificadores numericos de los filtros de busqueda.
+  def normaliza_ids_filtro(valores)
+    return [] if valores.nil? || valores == []
+    return nil unless valores.is_a?(Array)
+
+    ids = []
+
+    valores.each do |valor|
+      next if valor.nil? || valor == ''
+
+      return nil unless valor.is_a?(String) || valor.is_a?(Integer)
+      return nil unless valor.to_s.match?(/\A[0-9]+\z/)
+
+      id = valor.to_i
+      return nil unless id.positive? && id <= 2_147_483_647
+
+      ids << id
+    end
+
+    ids.uniq
+  end
+  private :normaliza_ids_filtro
+
   def tipo_distribucion
-    if params[:dist].present? && params[:dist].any?
-      self.taxones = taxones.where("#{TipoDistribucion.table_name}.#{TipoDistribucion.attribute_alias(:id)} IN (?)", params[:dist]).left_joins(:tipos_distribuciones)
+    ids = normaliza_ids_filtro(params[:dist])
+    return self.taxones = taxones.none if ids.nil?
+
+    if ids.any?
+      columna = TipoDistribucion.arel_table[
+        TipoDistribucion.attribute_alias(:id)
+      ]
+
+      self.taxones = taxones.left_joins(:tipos_distribuciones)
+                           .where(columna.in(ids))
     end
   end
 
@@ -60,11 +92,20 @@ Arachnida Insecta Mollusca Crustacea Annelida Myriapoda Echinodermata Cnidaria P
       return
     end
 
+    tabla = Catalogo.arel_table
+
+    columnas = %i[
+      nivel1 nivel2 nivel3 nivel4
+      nivel5 nivel6 nivel7
+    ].map do |atributo|
+      tabla[Catalogo.attribute_alias(atributo)]
+    end
+
     condiciones = []
-    argumentos = []
 
     valores.each do |valor|
-      unless valor.is_a?(String) && valor.match?(/\A[0-9]+(?:-[0-9]+){0,6}\z/)
+      unless valor.is_a?(String) &&
+             valor.match?(/\A[0-9]+(?:-[0-9]+){0,6}\z/)
         self.taxones = taxones.none
         return
       end
@@ -78,31 +119,51 @@ Arachnida Insecta Mollusca Crustacea Annelida Myriapoda Echinodermata Cnidaria P
       end
 
       filtros = niveles.each_with_index.map do |nivel, indice|
-        columna = Catalogo.attribute_alias("nivel#{indice + 1}")
-        argumentos << nivel
-        "#{Catalogo.table_name}.#{columna} = ?"
+        columnas.fetch(indice).eq(nivel)
       end
 
-      condiciones << "(#{filtros.join(' AND ')})"
+      condiciones << filtros.reduce do |acumulado, filtro|
+        acumulado.and(filtro)
+      end
+    end
+
+    condicion = condiciones.reduce do |acumulado, filtro|
+      acumulado.or(filtro)
     end
 
     self.taxones = taxones.left_joins(:catalogos)
-                         .where(condiciones.join(' OR '), *argumentos)
+                         .where(condicion)
   end
 
   private :filtra_niveles_catalogo
 
   # Para el select de ambiente
   def ambiente
-    if params[:ambiente].present? && params[:ambiente].any?
-      self.taxones = taxones.where("#{Catalogo.table_name}.#{Catalogo.attribute_alias(:id)} IN (?)", params[:ambiente]).left_joins(:catalogos)
+    ids = normaliza_ids_filtro(params[:ambiente])
+    return self.taxones = taxones.none if ids.nil?
+
+    if ids.any?
+      columna = Catalogo.arel_table[
+        Catalogo.attribute_alias(:id)
+      ]
+
+      self.taxones = taxones.left_joins(:catalogos)
+                           .where(columna.in(ids))
     end
   end
 
   # Para el select de las regiones (estados y ecorregiones marinas)
   def region
-    if params[:reg].present? && params[:reg].any?
-      self.taxones = taxones.where("#{EspecieRegion.table_name}.#{EspecieRegion.attribute_alias(:region_id)} IN (?)", params[:reg]).left_joins(:especies_regiones)
+    ids = normaliza_ids_filtro(params[:reg])
+    return self.taxones = taxones.none if ids.nil?
+
+    if ids.any?
+      columna = EspecieRegion.arel_table[
+        EspecieRegion.attribute_alias(:region_id)
+      ]
+
+      self.taxones = taxones.left_joins(:especies_regiones)
+                           .where(columna.in(ids))
     end
   end
 
@@ -137,9 +198,20 @@ Arachnida Insecta Mollusca Crustacea Annelida Myriapoda Echinodermata Cnidaria P
 
   # REVISADO: filtros de categorias de riesgo, nivel de prioridad
   def estado_conservacion
-    if params[:edo_cons].present? || params[:prior].present?
-      catalogos = (params[:edo_cons] || []) + (params[:prior] || [])
-      self.taxones = taxones.where("#{Catalogo.table_name}.#{Catalogo.attribute_alias(:id)} IN (?)", catalogos).left_joins(:catalogos)
+    estados = normaliza_ids_filtro(params[:edo_cons])
+    prioridades = normaliza_ids_filtro(params[:prior])
+
+    return self.taxones = taxones.none if estados.nil? || prioridades.nil?
+
+    catalogos = (estados + prioridades).uniq
+
+    if catalogos.any?
+      columna = Catalogo.arel_table[
+        Catalogo.attribute_alias(:id)
+      ]
+
+      self.taxones = taxones.left_joins(:catalogos)
+                           .where(columna.in(catalogos))
     end
   end
 
@@ -168,20 +240,27 @@ Arachnida Insecta Mollusca Crustacea Annelida Myriapoda Echinodermata Cnidaria P
                   params[:solo_categoria].blank? &&
                   formato != 'xlsx'
 
-    tabla = CategoriaTaxonomica.table_name
-    id = CategoriaTaxonomica.primary_key
-    nombre = CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)
-    nivel2 = CategoriaTaxonomica.attribute_alias(:nivel2)
+    categoria = CategoriaTaxonomica.arel_table
+    especie = Especie.arel_table
+
+    id = categoria[CategoriaTaxonomica.primary_key]
+    nombre = categoria[
+      CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)
+    ]
+    nivel2 = categoria[
+      CategoriaTaxonomica.attribute_alias(:nivel2)
+    ]
+    id_especie = especie[Especie.primary_key]
 
     por_categoria = taxones
       .select(
-        "MIN(#{tabla}.#{id}) AS #{Especie.attribute_alias(:categoria_taxonomica_id)}",
-        "#{tabla}.#{nombre} AS nombre_categoria_taxonomica",
-        "COUNT(DISTINCT #{Especie.table_name}.#{Especie.primary_key}) AS cuantos",
-        "MIN(#{tabla}.#{nivel2}) AS nivel2"
+        id.minimum.as(Especie.attribute_alias(:categoria_taxonomica_id)),
+        nombre.as('nombre_categoria_taxonomica'),
+        id_especie.count(true).as('cuantos'),
+        nivel2.minimum.as('nivel2')
       )
-      .group("#{tabla}.#{nombre}")
-      .order(Arel.sql("#{tabla}.#{nombre}"))
+      .group(nombre)
+      .order(nombre.asc)
 
     self.por_categoria = por_categoria.map do |cat|
       {
@@ -227,11 +306,19 @@ Arachnida Insecta Mollusca Crustacea Annelida Myriapoda Echinodermata Cnidaria P
 
   # REVISADO: Condicion para regresar solo los taxones publicos
   def solo_publicos
-    self.taxones = taxones.where("#{Scat.table_name}.#{Scat.attribute_alias(:publico)} = 1")
+    columna = Scat.arel_table[
+      Scat.attribute_alias(:publico)
+    ]
+
+    self.taxones = taxones.where(columna.eq(1))
   end
   #revisa qUe solo regrese solo taxones vivos
   def solo_vivos
-    self.taxones = taxones.where("#{Nombre.table_name}.#{Nombre.attribute_alias(:estado_registro)} = 1")
+    columna = Nombre.arel_table[
+      Nombre.attribute_alias(:estado_registro)
+    ]
+
+    self.taxones = taxones.where(columna.eq(1))
   end
 
   # REVISADO: ALgunos valores como el offset, pagina y por pagina
