@@ -34,21 +34,34 @@ class BusquedasController < ApplicationController
     end  # Fin if busqueda
   end
 
-  # TODO: falta ver el funcionamiento del checklist; ¿talves contempalr la tabla plana?
-  def checklist(sin_filtros=false)
-    if sin_filtros
-      #Sin no tengo filtros, dibujo el checklist tal y caul como lo recibo (render )
-    else
-      padres = {}
-      @taxones.each do |taxon|
-        taxon.arbol.split('/').each do |p|
-          padres[p.to_i]=''
-        end
-      end
-
-      #Aquí entro al query sin filtros (a pesar de que mi búsqueda fue CON filtros) pq ya tengo todos los papás, ahora necesito sus datos y ordenarlos por campo arbol
-      @taxones = Especie.datos_arbol_sin_filtros.where("especies.id in (#{padres.keys.join(',')})").order('arbol')
+  # Compatibilidad con la antigua ruta de checklist
+  def checklist
+    unless [:html, :pdf, :xlsx].include?(request.format.symbol)
+      return head :not_acceptable
     end
+
+    filtros = params.permit(
+      :id, :id_gi, :nombre, :cat, :nivel,
+      dist: [], edo_cons: [], prior: [],
+      ambiente: [], reg: [], uso: [],
+      forma: [], estatus: [], f_desc: []
+    ).to_h
+
+    filtros_busqueda = filtros.except(
+      'cat', 'nivel', 'f_desc'
+    )
+
+    unless filtros_busqueda.values.any?(&:present?)
+      return head :bad_request
+    end
+
+    redirect_to busquedas_resultados_path(
+      filtros.merge(
+        busqueda: 'avanzada',
+        checklist: '1',
+        format: request.format.symbol
+      )
+    )
   end
 
   def dame_listas
@@ -265,7 +278,7 @@ class BusquedasController < ApplicationController
           render json: {
             estatus: false,
             msg: 'La exportacion Excel del checklist aun no esta disponible'
-          }, status: :not_implemented
+          }, status: :not_implemented, content_type: 'application/json'
         end
       else  # Ojo si no entro a ningun condicional desplegará el render normal (resultados.html.erb)
         cache_filtros_ev

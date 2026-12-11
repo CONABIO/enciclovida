@@ -27,23 +27,21 @@ class BusquedaAvanzada < Busqueda
   # REVISADO: Saca los hijos de las categorias taxonomica que especifico , de acuerdo con el ID que escogio
   def categoria_por_nivel
     if taxon.present? && params[:cat].present? && params[:nivel].present?
-      # Aplica el query para los descendientes
-      if taxon.id == 286957
-        taxon_ids =  [286957,286963]
-        # Construye las condiciones LIKE para cada taxon_id
-        like_conditions = taxon_ids.map do |id|
-          "#{Especie.attribute_alias(:ancestry_ascendente_directo)} LIKE ?"
-        end.join(' OR ')
+      ascendentes = Especie.arel_table[
+        Especie.attribute_alias(:ancestry_ascendente_directo)
+      ]
 
-        # Construye los valores para las condiciones LIKE
-        like_values = taxon_ids.map { |id| "%,#{id},%" }
+      taxon_ids = taxon.id == 286957 ? [286957, 286963] : [taxon.id]
 
-        # Aplica las condiciones a la consulta
-        self.taxones = taxones.where(like_conditions, *like_values)
-      else
-        self.taxones = taxones.where("#{Especie.attribute_alias(:ancestry_ascendente_directo)} LIKE '%,#{taxon.id},%'")
+      condiciones = taxon_ids.map do |id|
+        ascendentes.matches("%,#{id},%")
       end
-      # Se limita la busqueda al rango de categorias taxonomicas de acuerdo al nivel
+
+      condicion = condiciones.reduce do |acumulada, actual|
+        acumulada.or(actual)
+      end
+
+      self.taxones = taxones.where(condicion)
       self.taxones = taxones.nivel_categoria(params[:nivel], params[:cat])
     elsif params[:cat].present? && params[:nivel].present?
       self.taxones = taxones.nivel_categoria(params[:nivel], params[:cat])
@@ -78,7 +76,23 @@ class BusquedaAvanzada < Busqueda
     self.taxones = Especie.select_basico.left_joins(:categoria_taxonomica, :adicional).datos_checklist.categorias_checklist.where(id: ids_checklist).includes(especies_estatus: :especie)
 
     # Saca el conteo de los taxones en las 7 categorias principales
-    self.categorias_checklist = Especie.left_joins(:categoria_taxonomica).categorias_checklist.where(id: ids_checklist).select("#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)} AS nombre_categoria_taxonomica, COUNT(*) AS totales").select_nivel_categoria.order('nivel_categoria ASC').group("nombre_categoria_taxonomica, nivel_categoria")
+    categoria = CategoriaTaxonomica.arel_table[
+      CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)
+    ]
+
+    total = Arel.star.count.as('totales')
+
+    self.categorias_checklist = Especie
+      .left_joins(:categoria_taxonomica)
+      .categorias_checklist
+      .where(id: ids_checklist)
+      .select(
+        categoria.as('nombre_categoria_taxonomica'),
+        total
+      )
+      .select_nivel_categoria
+      .order('nivel_categoria ASC')
+      .group('nombre_categoria_taxonomica', 'nivel_categoria')
 
     return unless params[:f_desc].present? && params[:f_desc].any?
 
