@@ -1,64 +1,59 @@
 class NombresComunesController < ApplicationController
-  before_action :set_nombr_comune, only: [:show, :edit, :update, :destroy]
+  LIMITE_DEFAULT = 100
+  LIMITE_MAXIMO = 200
+  OFFSET_MAXIMO = 100_000
+  ID_MAXIMO = 2_147_483_647
 
-  # GET /nombres_comunes
-  # GET /nombres_comunes.json
+  before_action :set_nombr_comune, only: :show
+
   def index
-    @nombres_comunes = NombreComun.limit(params['limit'] ||= 100).offset(params['offset'] ||= 0)
+    limite = entero_en_rango(
+      params[:limit],
+      minimo: 1,
+      maximo: LIMITE_MAXIMO,
+      defecto: LIMITE_DEFAULT
+    )
+
+    offset = entero_en_rango(
+      params[:offset],
+      minimo: 0,
+      maximo: OFFSET_MAXIMO,
+      defecto: 0
+    )
+
+    if limite.nil? || offset.nil?
+      return responde_error(
+        "Parametros de paginacion invalidos",
+        :bad_request
+      )
+    end
+
+    @nombres_comunes = NombreComun
+      .order(id: :asc)
+      .limit(limite)
+      .offset(offset)
+
+    if request.format.json?
+      @nombres_comunes = @nombres_comunes.to_a
+
+      ActiveRecord::Associations::Preloader.new(
+        records: @nombres_comunes,
+        associations: :especies,
+        scope: Especie.order(nombre_cientifico: :asc)
+      ).call
+
+      especies = @nombres_comunes.flat_map do |nombre_comun|
+        nombre_comun.especies.to_a
+      end
+
+      ActiveRecord::Associations::Preloader.new(
+        records: especies,
+        associations: :categoria_taxonomica
+      ).call
+    end
   end
 
-  # GET /nombres_comunes/1
-  # GET /nombres_comunes/1.json
   def show
-  end
-
-  # GET /nombres_comunes/new
-  def new
-    @nombr_comune = NombreComun.new
-  end
-
-  # GET /nombres_comunes/1/edit
-  def edit
-  end
-
-  # POST /nombres_comunes
-  # POST /nombres_comunes.json
-  def create
-    @nombr_comune = NombreComun.new(nombr_comune_params)
-
-    respond_to do |format|
-      if @nombr_comune.save
-        format.html { redirect_to @nombr_comune, notice: 'Nombre comun was successfully created.' }
-        format.json { render action: 'show', status: :created, location: @nombr_comune }
-      else
-        format.html { render action: 'new' }
-        format.json { render json: @nombr_comune.errors, status: :unprocessable_entity }
-      end
-    end
-  end
-
-  # PATCH/PUT /nombres_comunes/1
-  # PATCH/PUT /nombres_comunes/1.json
-  def update
-    respond_to do |format|
-      if @nombr_comune.update(nombr_comune_params)
-        format.html { redirect_to @nombr_comune, notice: 'Nombre comun was successfully updated.' }
-        format.json { head :no_content }
-      else
-        format.html { render action: 'edit' }
-        format.json { render json: @nombr_comune.errors, status: :unprocessable_entity }
-      end
-    end
-  end
-
-  # DELETE /nombres_comunes/1
-  # DELETE /nombres_comunes/1.json
-  def destroy
-    @nombr_comune.destroy
-    respond_to do |format|
-      format.html { redirect_to nombres_comunes_url }
-      format.json { head :no_content }
-    end
   end
 
   def buscar
@@ -80,18 +75,51 @@ class NombresComunesController < ApplicationController
     end
   end
 
+
   private
-  # Use callbacks to share common setup or constraints between actions.
+
   def set_nombr_comune
-    begin
-      @nombr_comune = NombreComun.find(params[:id])
-    rescue
-      @nombr_comune={:nombre_comun => nil}
+    id = entero_en_rango(
+      params[:id],
+      minimo: 1,
+      maximo: ID_MAXIMO
+    )
+
+    if id.nil?
+      return responde_error(
+        "Identificador invalido",
+        :bad_request
+      )
+    end
+
+    @nombr_comune = NombreComun.find_by(id: id)
+
+    unless @nombr_comune
+      responde_error(
+        "Nombre comun no encontrado",
+        :not_found
+      )
     end
   end
 
-  # Never trust parameters from the scary internet, only allow the white list through.
-  def nombr_comune_params
-    params[:nombr_comune]
+  def entero_en_rango(valor, minimo:, maximo:, defecto: nil)
+    return defecto if valor.nil?
+    return nil unless valor.is_a?(String) || valor.is_a?(Integer)
+
+    cadena = valor.to_s
+
+    return nil unless cadena.match?(/\A[0-9]{1,10}\z/)
+
+    numero = cadena.to_i
+
+    numero.between?(minimo, maximo) ? numero : nil
+  end
+
+  def responde_error(mensaje, estado)
+    if request.format.json?
+      render json: { error: mensaje }, status: estado
+    else
+      head estado
+    end
   end
 end
