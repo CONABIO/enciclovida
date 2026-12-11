@@ -27,7 +27,8 @@ class Pmc::Pez < ActiveRecord::Base
       :ancestry_ascendente_directo,
       :nombre_autoridad,
       :id,
-      :estatus
+      :estatus,
+      :categoria_taxonomica_id
     ]
 
     select(
@@ -47,7 +48,8 @@ class Pmc::Pez < ActiveRecord::Base
     )
 
     select(
-      categorias[columna].as('nombre_categoria_taxonomica')
+      categorias[columna].as('nombre_categoria_taxonomica'),
+      categorias[CategoriaTaxonomica.attribute_alias(:nivel1)].as('nivel1')
     )
   }
 

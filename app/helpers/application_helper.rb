@@ -1,83 +1,216 @@
 module ApplicationHelper
 	
-	def tituloNombreCientifico(taxon, params={}, link_params={})
-		
-		nom_comun = if taxon.x_nombre_comun_principal.present?
-			            taxon.x_nombre_comun_principal
-			          else
-				          begin  # Es con un try porque no toda consulta le hace un join a adicionales
-					          taxon.nombre_comun_principal
-				          rescue  # hacemos el join a adicionales
-					          if a = taxon.adicional
-						          a.nombre_comun_principal
-					          else
-						          ''
-					          end
-				          end
-		            end.try(:capitalize)
-		
-		nombre_cientifico = "<i class='f-nom-cientifico'>#{ERB::Util.html_escape(String.new(taxon.nombre_cientifico.to_s))}</i>"
-		
-		if params[:adicional_nom_cient].present?
-			nombre_cientifico += "&nbsp;&nbsp;#{sanitize(params[:adicional_nom_cient].to_s, tags: %w[i span], attributes: %w[class aria-hidden])}"
-		end
-		
-		if params[:solo_especies] || !taxon.especie_o_inferior?
-			cat = taxon.try(:nombre_categoria_taxonomica) || taxon.categoria_taxonomica.nombre_categoria_taxonomica
-			cat_taxonomica = "<text class='f-cat-tax'>#{ERB::Util.html_escape(String.new(cat.to_s))}</text> "
-		end
-		
-		if I18n.locale.to_s == 'es-cientifico'
-			if taxon.estatus == 2
-        estatus = taxon.IdCategoriaTaxonomica < 25 && taxon.IdNombre != 1 ? 'aceptado' : 'válido'
+	def tituloNombreCientifico(taxon, params = {}, link_params = {})
+    pez_proyectado = taxon.is_a?(Pmc::Pez) &&
+                     taxon.has_attribute?(:nivel1) &&
+                     taxon.has_attribute?(:categoria_taxonomica_id)
+
+    especie = if taxon.is_a?(Pmc::Pez) && !pez_proyectado
+                taxon.especie
+              else
+                taxon
+              end
+
+    nom_comun = taxon.x_nombre_comun_principal.presence
+
+    if nom_comun.blank?
+      nom_comun = if taxon.respond_to?(:nombre_comun_principal)
+                    taxon.nombre_comun_principal
+                  else
+                    taxon.adicional&.nombre_comun_principal
+                  end
+    end
+
+    nom_comun = String.new(nom_comun.to_s).capitalize
+
+    cientifico = String.new(taxon.nombre_cientifico.to_s)
+    autoridad = String.new(taxon.nombre_autoridad.to_s)
+
+    vista_cientifica = I18n.locale.to_s == 'es-cientifico'
+    inferior = if pez_proyectado
+                 taxon.nivel1 == 7
+               else
+                 especie.especie_o_inferior?
+               end
+
+    categoria = if pez_proyectado
+                  taxon.nombre_categoria_taxonomica
+                else
+                  taxon.try(:nombre_categoria_taxonomica) ||
+                    especie.categoria_taxonomica&.nombre_categoria_taxonomica
+                end
+
+    categoria = String.new(categoria.to_s)
+
+    cientifico_visible = if vista_cientifica
+                          cientifico
+                        else
+                          cientifico.limpiar(tipo: 'show')
+                        end
+
+    nombre_cientifico = tag.i(
+      String.new(cientifico_visible),
+      class: 'f-nom-cientifico'
+    )
+
+    if params[:adicional_nom_cient].present?
+      adicional = sanitize(
+        String.new(params[:adicional_nom_cient].to_s),
+        tags: %w[i span],
+        attributes: %w[class aria-hidden]
+      )
+
+      nombre_cientifico = safe_join([
+        nombre_cientifico,
+        "\u00a0\u00a0",
+        adicional
+      ])
+    end
+
+    cat_taxonomica = if params[:solo_especies] || !inferior
+                       safe_join([
+                         content_tag(
+                           :text,
+                           categoria,
+                           class: 'f-cat-tax'
+                         ),
+                         ' '
+                       ])
+                     end
+
+    categoria_visible = inferior ? nil : cat_taxonomica
+
+    nombre_comun = tag.b(nom_comun) if nom_comun.present?
+
+    enlace = lambda do
+      link_to(
+        nombre_cientifico,
+        especie_path(taxon),
+        link_params
+      )
+    end
+
+    if vista_cientifica
+      estatus = if taxon.estatus == 2
+                  especie.categoria_taxonomica_id < 25 &&
+                    especie.id != 1 ? 'aceptado' : 'válido'
+                else
+                  Especie::ESTATUS_SIGNIFICADO[taxon.estatus] ||
+                    'No aplica'
+                end
+
+      estatus = String.new(estatus.to_s)
+
+      case params[:render]
+      when 'title'
+        ERB::Util.html_escape(cientifico)
+
+      when 'link', 'link-inline'
+        safe_join([
+          tag.b(tag.i(enlace.call)),
+          ' ', autoridad, ' ', estatus
+        ])
+
+      when 'header'
+        tag.h1(
+          safe_join([
+            categoria_visible,
+            nombre_cientifico,
+            ' ',
+            tag.small(safe_join([' ', autoridad, ' ', estatus]))
+          ].compact),
+          class: 'font-weight-bold'
+        )
+
+      when 'inline'
+        safe_join([nombre_cientifico, ' ', autoridad])
+
+      when 'arreglo-taxonomico'
+        safe_join([
+          categoria_visible,
+          ' ',
+          tag.b(tag.i(enlace.call)),
+          ' ', autoridad, ' ', estatus
+        ].compact)
+
       else
-        estatus = Especie::ESTATUS_SIGNIFICADO[taxon.estatus] || 'No aplica'
+        safe_join([
+          nombre_cientifico,
+          ' ', autoridad, ' ', estatus
+        ])
       end
-			case params[:render]
-				when 'title'
-					ERB::Util.html_escape(String.new(taxon.nombre_cientifico.to_s))
-				when 'link', 'link-inline'
-					"<b><i>#{link_to nombre_cientifico.sanitize, especie_path(taxon), link_params}</i></b> #{ERB::Util.html_escape(String.new(taxon.nombre_autoridad.to_s))} #{estatus}".html_safe
-				when 'header'
-					"<h1 class='font-weight-bold'>#{cat_taxonomica unless taxon.especie_o_inferior?}#{nombre_cientifico} <small> #{ERB::Util.html_escape(String.new(taxon.nombre_autoridad.to_s))} #{estatus}</small></h1>".html_safe
-				when 'inline'
-					"#{nombre_cientifico} #{ERB::Util.html_escape(String.new(taxon.nombre_autoridad.to_s))}".html_safe
-				when 'arreglo-taxonomico'
-					"#{cat_taxonomica unless taxon.especie_o_inferior?} <b><i>#{link_to nombre_cientifico.sanitize, especie_path(taxon), link_params}</i></b> #{ERB::Util.html_escape(String.new(taxon.nombre_autoridad.to_s))} #{estatus}".html_safe
-				else
-					"#{nombre_cientifico} #{ERB::Util.html_escape(String.new(taxon.nombre_autoridad.to_s))} #{estatus}".html_safe
-			end
-		
-		else   #vista general
-			nombre_cientifico = nombre_cientifico.limpiar({tipo: 'show'}) 
-			nombre_comun = "<b>#{ERB::Util.html_escape(String.new(nom_comun.to_s))}</b>" if nom_comun.present?
-			
-			case params[:render]
-				when 'title'
-					"#{nombre_comun} (#{nombre_cientifico})".sanitize.html_safe
-				when 'link'
-					"#{nombre_comun}#{'<br />' if nombre_comun.present?}<small><i>#{link_to nombre_cientifico.sanitize.html_safe, especie_path(taxon), link_params}</i></small>".html_safe
-				when 'header'
-					if nombre_comun.present?
-						"<h1 class='font-weight-bold'>#{nombre_comun}</h1><h2>#{cat_taxonomica unless taxon.especie_o_inferior?}<small>#{nombre_cientifico}</small></h2>".html_safe
-					else
-						"<h1 class='font-weight-bold'>#{cat_taxonomica unless taxon.especie_o_inferior?}<small>#{nombre_cientifico}</small></h1>".html_safe
-					end
-				when 'inline'
-					nombre_cientifico.html_safe
-				when 'link-inline'
-					"#{nombre_comun} <b><i>#{link_to nombre_cientifico.sanitize.html_safe, especie_path(taxon), link_params}</i></b>".html_safe
-				when 'link-inline-clasificacion'
-					clasificacion = "<small class='border px-2 rounded text-capitalize'>#{ERB::Util.html_escape(String.new(taxon.nombre_categoria_taxonomica.to_s))}</small>"
-					"#{clasificacion} <b>#{nombre_comun} <i>#{link_to nombre_cientifico.sanitize.html_safe, especie_path(taxon), link_params}</i></b>".html_safe
-				else
-					"#{nombre_comun}#{'<br />' if nombre_comun.present?}#{nombre_cientifico}".html_safe
-			end
-		
-		end
-	end
-	
-	def bitacora
+
+    else
+      separador = tag.br if nombre_comun.present?
+
+      case params[:render]
+      when 'title'
+        safe_join([
+          nombre_comun,
+          ' (',
+          nombre_cientifico,
+          ')'
+        ].compact)
+
+      when 'link'
+        safe_join([
+          nombre_comun,
+          separador,
+          tag.small(tag.i(enlace.call))
+        ].compact)
+
+      when 'header'
+        encabezado = safe_join([
+          categoria_visible,
+          tag.small(nombre_cientifico)
+        ].compact)
+
+        if nombre_comun.present?
+          safe_join([
+            tag.h1(nombre_comun, class: 'font-weight-bold'),
+            tag.h2(encabezado)
+          ])
+        else
+          tag.h1(encabezado, class: 'font-weight-bold')
+        end
+
+      when 'inline'
+        nombre_cientifico
+
+      when 'link-inline'
+        safe_join([
+          nombre_comun,
+          ' ',
+          tag.b(tag.i(enlace.call))
+        ].compact)
+
+      when 'link-inline-clasificacion'
+        clasificacion = tag.small(
+          categoria,
+          class: 'border px-2 rounded text-capitalize'
+        )
+
+        safe_join([
+          clasificacion,
+          ' ',
+          tag.b(safe_join([
+            nombre_comun,
+            ' ',
+            tag.i(enlace.call)
+          ].compact))
+        ])
+
+      else
+        safe_join([
+          nombre_comun,
+          separador,
+          nombre_cientifico
+        ].compact)
+      end
+    end
+  end
+
+  def bitacora
 		if usuario_signed_in?
 			if Rol::CON_BITACORA.include?(current_usuario.rol_id)
 				desc=''

@@ -1,5 +1,5 @@
 <div class="col-6 mb-8">
-  <%= tituloNombreCientifico(@pez.especie, render: 'header').html_safe %>
+  <%= tituloNombreCientifico(@pez.especie, render: 'header') %>
 </div>
 
 <% if tiene_permiso?('AdminPeces') %>
