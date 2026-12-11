@@ -127,34 +127,35 @@ class Comentario < ActiveRecord::Base
   end
 
   # Completa el nombre, correo y de quien es el comentario (OP o respuesta)
-  def completa_info(root_usuario_id=nil)
+  def completa_info(root_usuario_id = nil)
+    if usuario_id.present? && usuario_id > 0
+      u = usuario
 
-      effective_usuario_id = (usuario_id.present? && usuario_id > 0) ? usuario_id : nil
-
-    if effective_usuario_id.present?
-      self.es_propietario = root_usuario_id == self.usuario_id
-
-      begin
-        # Usar read_attribute para acceder a valores de consultas con alias
-        self.nombre = read_attribute(:u_nombre) || "#{usuario.nombre} #{usuario.apellido}".strip
-        self.correo = read_attribute(:u_email) || usuario.email
-        self.institucion = read_attribute(:u_institucion) || usuario.institucion
-      rescue
-        u = usuario
-        self.nombre = "#{u.nombre} #{u.apellido}".strip
-        self.correo = u.email
-        self.institucion = u.institucion
+      unless u
+        self.nombre = 'Usuario no disponible'
+        self.correo = nil
+        self.institucion = nil
+        self.es_propietario = false
+        return
       end
 
+      self.es_propietario = root_usuario_id == usuario_id
+
+      self.nombre = read_attribute(:u_nombre) ||
+        "#{u.nombre} #{u.apellido}".strip
+
+      self.correo = read_attribute(:u_email) || u.email
+
+      self.institucion = read_attribute(:u_institucion) ||
+        u.institucion
     else
-      begin
-        # Acceder al alias c_nombre usando read_attribute
-        self.nombre = read_attribute(:c_nombre) || self.nombre
-        self.institucion = read_attribute(:c_institucion) || self.institucion
-        self.es_propietario = true
-      rescue
-        self.es_propietario = true
-      end
+      self.nombre = read_attribute(:c_nombre) ||
+        read_attribute(:nombre)
+
+      self.institucion = read_attribute(:c_institucion) ||
+        read_attribute(:institucion)
+
+      self.es_propietario = true
     end
   end
 end
