@@ -98,10 +98,38 @@ class Especie < ActiveRecord::Base
   # Select y joins basicos que contiene los campos a mostrar por ponNombreCientifico
   scope :datos_basicos, ->(attr_adicionales=[]) { select_basico(attr_adicionales).joins(:categoria_taxonomica, :adicional) }
   #Select para el Checklist
-  scope :select_checklist, -> { select(:id, :nombre_cientifico).select("CONCAT(#{attribute_alias(:ancestry_ascendente_obligatorio)}, #{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel1)},#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel2)},#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel3)},#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel4)}) AS ancestry") }
-  scope :select_ancestry, -> { select(:id).select("#{attribute_alias(:ancestry_ascendente_directo)} AS ancestry") }
+  scope :select_checklist, -> do
+    especie = Especie.arel_table
+    categoria = CategoriaTaxonomica.arel_table
+
+    ancestry = Arel::Nodes::NamedFunction.new(
+      'CONCAT',
+      [
+        especie[Especie.attribute_alias(:ancestry_ascendente_obligatorio)],
+        categoria[CategoriaTaxonomica.attribute_alias(:nivel1)],
+        categoria[CategoriaTaxonomica.attribute_alias(:nivel2)],
+        categoria[CategoriaTaxonomica.attribute_alias(:nivel3)],
+        categoria[CategoriaTaxonomica.attribute_alias(:nivel4)]
+      ]
+    )
+
+    select(:id, :nombre_cientifico).select(ancestry.as('ancestry'))
+  end
+  scope :select_ancestry, -> do
+    columna = Especie.arel_table[
+      Especie.attribute_alias(:ancestry_ascendente_directo)
+    ]
+
+    select(:id).select(columna.as('ancestry'))
+  end
   scope :datos_checklist, -> { select_checklist.order("ancestry") }
-  scope :categorias_checklist, -> { where("#{CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)} IN (?)", CategoriaTaxonomica::CATEGORIAS_CHECKLIST) }
+  scope :categorias_checklist, -> do
+    columna = CategoriaTaxonomica.arel_table[
+      CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)
+    ]
+
+    where(columna.in(CategoriaTaxonomica::CATEGORIAS_CHECKLIST))
+  end
   scope :datos_arbol_sin_filtros, -> {select("especies.id, nombre_cientifico, ancestry_ascendente_directo,
 ancestry_ascendente_directo+'/'+cast(especies.id as nvarchar) as arbol, categoria_taxonomica_id,
 categorias_taxonomicas.nombre_categoria_taxonomica, nombre_autoridad, estatus, nombre_comun_principal,
@@ -130,32 +158,112 @@ nombre_autoridad, estatus").categoria_taxonomica_join }
     select(:id, :nombre_cientifico, :estatus, :nombre_autoridad, :categoria_taxonomica_id, :cita_nomenclatural, :ancestry_ascendente_directo, :ancestry_ascendente_obligatorio, "nombre_comun_principal, foto_principal, nombres_comunes as nombres_comunes_adicionales, TaxonCompleto AS NombreCompleto" << (attr_adicionales.any? ? ",#{attr_adicionales.join(',')}" : '')).select_categoria_taxonomica
   end
   # Select para nombre de la categoria y niveles
-  scope :select_categoria_taxonomica, -> { select("#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)} AS nombre_categoria_taxonomica, #{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel1)} AS nivel1, #{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel2)} AS nivel2, #{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel3)} AS nivel3, #{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel4)} AS nivel4") }
+  scope :select_categoria_taxonomica, -> do
+    tabla = CategoriaTaxonomica.arel_table
+
+    columnas = %i[
+      nombre_categoria_taxonomica
+      nivel1 nivel2 nivel3 nivel4
+    ].map do |atributo|
+      tabla[CategoriaTaxonomica.attribute_alias(atributo)].as(atributo.to_s)
+    end
+
+    select(*columnas)
+  end
   #select para los grupos iconicos en la busqueda avanzada para no realizar varios queries al mismo tiempo
   scope :select_grupos_iconicos, -> { select(:id, :nombre_cientifico, :nombre_comun_principal).left_joins(:adicional).where(estadoRegistro: 1) }
   # Select para agurpar el los niveles de categoria taxonomica
-  scope :select_nivel_categoria, -> { select("CONCAT(#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel1)},#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel2)},#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel3)},#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel4)}) AS nivel_categoria") }
+  scope :select_nivel_categoria, -> do
+    tabla = CategoriaTaxonomica.arel_table
+
+    columnas = %i[nivel1 nivel2 nivel3 nivel4].map do |atributo|
+      tabla[CategoriaTaxonomica.attribute_alias(atributo)]
+    end
+
+    nivel = Arel::Nodes::NamedFunction.new('CONCAT', columnas)
+
+    select(nivel.as('nivel_categoria'))
+  end
   # Scope para saber que taxones inferiores desplegar de acuerdo a la categoria en la busqueda vanzada
   #scope :nivel_categoria, ->(nivel, categoria) { where("CONCAT(#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel1)},#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel2)},#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel3)},#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel4)}) #{nivel} '#{categoria}'") }
   scope :nivel_categoria, ->(nivel, categoria) do
-    if %w[>= > = <= <].include?(nivel)
-      where("CONCAT(#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel1)},#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel2)},#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel3)},#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel4)}) #{nivel} '7100' OR CONCAT(#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel1)},#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel2)},#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel3)},#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel4)}) #{nivel} '7000'")
+    operadores = {
+      '>=' => :gteq,
+      '>'  => :gt,
+      '='  => :eq,
+      '<=' => :lteq,
+      '<'  => :lt
+    }
+
+    operador = operadores[nivel]
+
+    if operador
+      tabla = CategoriaTaxonomica.arel_table
+
+      columnas = %i[nivel1 nivel2 nivel3 nivel4].map do |atributo|
+        tabla[CategoriaTaxonomica.attribute_alias(atributo)]
+      end
+
+      concatenacion = Arel::Nodes::NamedFunction.new('CONCAT', columnas)
+
+      where(
+        concatenacion.public_send(operador, '7100')
+          .or(concatenacion.public_send(operador, '7000'))
+      )
     else
       none
     end
   end
   # Para que regrese las especies
-  scope :solo_especies, -> { where("#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel1)}=? AND #{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel3)}=? AND #{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel4)}=?", 7,0,0).left_joins(:categoria_taxonomica) }
+  scope :solo_especies, -> do
+    tabla = CategoriaTaxonomica.arel_table
+
+    where(
+      tabla[CategoriaTaxonomica.attribute_alias(:nivel1)].eq(7)
+        .and(tabla[CategoriaTaxonomica.attribute_alias(:nivel3)].eq(0))
+        .and(tabla[CategoriaTaxonomica.attribute_alias(:nivel4)].eq(0))
+    ).left_joins(:categoria_taxonomica)
+  end
   # Se ocupa en el home
   scope :conteo_especies_publicas_validas, -> { solo_especies.solo_publicos.where(estatus: 2).count }
   # Regresa solo las categorias obligatorias en categoria taxonomica
-  scope :solo_cat_obligatorias, -> { where("#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel1)}>0 AND #{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel3)}=0 AND #{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)} IN (?)", CategoriaTaxonomica::CATEGORIAS_OBLIGATORIAS) }
+  scope :solo_cat_obligatorias, -> do
+    tabla = CategoriaTaxonomica.arel_table
+
+    where(
+      tabla[CategoriaTaxonomica.attribute_alias(:nivel1)].gt(0)
+        .and(tabla[CategoriaTaxonomica.attribute_alias(:nivel3)].eq(0))
+        .and(
+          tabla[CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)]
+            .in(CategoriaTaxonomica::CATEGORIAS_OBLIGATORIAS)
+        )
+    )
+  end
   # Para mostrar solo los taxones publicos
-  scope :solo_publicos, -> { left_joins(:scat).where("#{Scat.attribute_alias(:publico)}=?", 1) }
+  scope :solo_publicos, -> do
+    columna = Scat.arel_table[Scat.attribute_alias(:publico)]
+
+    left_joins(:scat).where(columna.eq(1))
+  end
   # Para que regrese las especies e inferiores
-  scope :especies_e_inferiores, -> { where("#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel1)}=? AND #{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nivel3)}>?", 7,0).left_joins(:categoria_taxonomica) }
+  scope :especies_e_inferiores, -> do
+    tabla = CategoriaTaxonomica.arel_table
+
+    where(
+      tabla[CategoriaTaxonomica.attribute_alias(:nivel1)].eq(7)
+        .and(tabla[CategoriaTaxonomica.attribute_alias(:nivel3)].gt(0))
+    ).left_joins(:categoria_taxonomica)
+  end
   # Query que saca los ancestros, nombres cientificos y sus categorias taxonomicas correspondientes
-  scope :asigna_info_ancestros, -> { path.select("#{Especie.attribute_alias(:nombre)}, #{CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)}").left_joins(:categoria_taxonomica) }  
+  scope :asigna_info_ancestros, -> do
+    especie = Especie.arel_table
+    categoria = CategoriaTaxonomica.arel_table
+
+    select(
+      especie[Especie.attribute_alias(:nombre)],
+      categoria[CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)]
+    ).left_joins(:categoria_taxonomica)
+  end
   
   # Scope para cargar el arbol identado en la ficha de la espcie
   scope :arbol_select, -> { Especie.select_basico(['conteo']).select_nivel_categoria.left_joins(:adicional, :categoria_taxonomica, :especie_estadisticas).where(estadoRegistro: 1) }
@@ -168,9 +276,18 @@ nombre_autoridad, estatus").categoria_taxonomica_join }
   scope :arbol_reinos, ->(estadistica_id) { arbol_select.solo_publicos.where("estadistica_id=?",estadistica_id).where("catalogocentralizado.Nombre.IdCategoriaTaxonomica = 1").order('nivel_categoria ASC') }
   # Scope para cargar las hojas del arbol
   scope :arbol_hojas, ->(taxon, estadistica_id, ascendente) do
-    if %w[id_nombre_ascendente id_ascend_obligatorio].include?(ascendente.to_s)
+    columnas = {
+      'id_nombre_ascendente' => :id_nombre_ascendente,
+      'id_ascend_obligatorio' => :id_ascend_obligatorio
+    }
+
+    atributo = columnas[ascendente.to_s]
+
+    if atributo
+      columna = Especie.arel_table[Especie.attribute_alias(atributo)]
+
       arbol_select.solo_publicos
-        .where("#{attribute_alias(ascendente)} = ?", taxon.id)
+        .where(columna.eq(taxon.id))
         .where.not(id: taxon.id)
         .where("estadistica_id = ?", estadistica_id)
         .order(nombre_cientifico: :asc)
@@ -184,10 +301,20 @@ nombre_autoridad, estatus").categoria_taxonomica_join }
   scope :conteo_estadisticas, ->(estadisticas, conteo) do
     ids = Array(estadisticas).map(&:to_s)
 
-    if %w[> = >=].include?(conteo) && ids.any? && ids.all? { |id| id.match?(/\A[0-9]+\z/) }
+    operadores = {
+      '>' => :gt,
+      '=' => :eq,
+      '>=' => :gteq
+    }
+
+    operador = operadores[conteo]
+
+    if operador && ids.any? && ids.all? { |id| id.match?(/\A[0-9]+\z/) }
+      tabla = EspecieEstadistica.arel_table
+
       left_joins(:estadisticas)
-        .where("estadistica_id IN (?)", ids.map(&:to_i).uniq)
-        .where("conteo #{conteo} ?", 0)
+        .where(tabla[:estadistica_id].in(ids.map(&:to_i).uniq))
+        .where(tabla[:conteo].public_send(operador, 0))
     else
       none
     end
