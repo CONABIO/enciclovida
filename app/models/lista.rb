@@ -378,6 +378,11 @@ class Lista < ActiveRecord::Base
 end
 
   # Para asignar los datos de una lista de ids de especies, hacia un excel o csv, el recurso puede ser un string o un objeto
+  private def precarga_asociaciones(consulta, cols)
+    asociaciones = asociaciones_para_columnas(cols)
+    asociaciones.empty? ? consulta : consulta.includes(*asociaciones)
+  end
+
   private def asociaciones_para_columnas(cols)
     asociaciones = []
 
@@ -443,7 +448,7 @@ end
     cols = columnas_array.presence || columnas.to_s.split(',')
 
     registros = Especie.where(id: ids)
-                       .includes(*asociaciones_para_columnas(cols))
+                       .then { |consulta| precarga_asociaciones(consulta, cols) }
                        .order(nombre_cientifico: :asc)
                        .limit(opc[:limit] || 300000)
                        .to_a
@@ -509,9 +514,7 @@ end
   def arma_taxones_query
     cols = columnas_array.presence || columnas.to_s.split(',')
 
-    self.taxones_query = taxones_query.includes(
-      *asociaciones_para_columnas(cols)
-    )
+    self.taxones_query = taxones_query.then { |consulta| precarga_asociaciones(consulta, cols) }
 
     self.ancestros_hash = {}
 
