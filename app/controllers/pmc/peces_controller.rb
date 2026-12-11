@@ -28,19 +28,80 @@ class Pmc::PecesController < Pmc::PmcController
         n['class'] = [n['class'], 'img-fluid'].compact.join(' ')
       end
     end
+    @doc.css('map[name="enciclovida"] area').each do |area|
+      if %w[
+        http://enciclovida.mx/pmc/peces/busqueda
+        https://enciclovida.mx/pmc/peces/busqueda
+      ].include?(area['href'])
+        area['href'] = busqueda_pmc_pez_index_path
+        area['alt'] = 'Consultar el semáforo de consumo responsable'
+        area['target'] = '_blank'
+        area['rel'] = 'noopener noreferrer'
+      end
+    end
+
+    destinos_permitidos = %w[
+      #collapseOne
+      #collapseTwo
+      #collapseThree
+      #collapseFour
+      #collapseFive
+      #collapseSix
+      #collapseSeven
+    ]
+
+    @doc.css('[data-toggle], [data-target]').each do |elemento|
+      permitido = elemento.name == 'button' &&
+                   elemento['data-toggle'] == 'collapse' &&
+                   destinos_permitidos.include?(elemento['data-target'])
+
+      unless permitido
+        elemento.remove_attribute('data-toggle')
+        elemento.remove_attribute('data-target')
+      end
+    end
+
+    @doc.css('button').each do |boton|
+      boton['type'] = 'button'
+    end
+
+    @doc.css('a[target="_blank"], area[target="_blank"]').each do |enlace|
+      enlace['rel'] = 'noopener noreferrer'
+    end
+
     @doc = @doc.to_html
   end
 
   # Busqueda por pez y marisco
+  before_action :valida_parametros_busqueda, only: :busqueda
+
   def busqueda
     @filtros = Pmc::Criterio.dame_filtros
     @grupos = Especie.select_grupos_iconicos.where(nombre_cientifico: Pmc::Pez::GRUPOS_PECES_MARISCOS)
     @peces = Pmc::Pez.filtros_peces
 
+    especies = Especie.arel_table
+    adicionales = Adicional.arel_table
+    catalogos = EspecieCatalogo.arel_table
+
     if params[:id].present?  # Busqueda cuando selecciono un nombre en redis
       @peces = @peces.where(especie_id: params[:id])
     elsif params[:nombre].present? # Busqueda por nombre científico o comunes
-      @peces = @peces.where("LOWER(nombres_comunes) REGEXP ? OR LOWER(#{Especie.table_name}.#{Especie.attribute_alias(:nombre_cientifico)}) REGEXP ?", params[:nombre].downcase, params[:nombre].downcase)
+      patron = "%#{Especie.sanitize_sql_like(params[:nombre].downcase, '!')}%"
+
+      nombre_comun = Arel::Nodes::NamedFunction.new(
+        'LOWER', [adicionales[:nombres_comunes]]
+      )
+
+      nombre_cientifico = Arel::Nodes::NamedFunction.new(
+        'LOWER',
+        [especies[Especie.attribute_alias(:nombre_cientifico)]]
+      )
+
+      comun = nombre_comun.matches(patron, '!')
+      cientifico = nombre_cientifico.matches(patron, '!')
+
+      @peces = @peces.where(comun.or(cientifico))
     end
 
     # Busqueda con pesquerias
@@ -51,15 +112,36 @@ class Pmc::PecesController < Pmc::PmcController
     @peces = @peces.where("criterios.id IN (?)", params[:tipo_capturas]) if params[:tipo_capturas].present?
     @peces = @peces.where("criterios.id IN (?)", params[:tipo_vedas]) if params[:tipo_vedas].present?
     @peces = @peces.where("criterios.id IN (?)", params[:procedencias]) if params[:procedencias].present?
-    @peces = @peces.where("criterios.id IN (?)", params[:cnp]) if params[:cnp].present?
+    if params[:cnp].present?
+      ids_cnp = params[:cnp].flat_map do |valor|
+        valor.split(',').map(&:to_i)
+      end.uniq
+
+      @peces = @peces.where(
+        Pmc::Criterio.arel_table[:id].in(ids_cnp)
+      )
+    end
 
     # Para tomar las categorias de riesgo de catalogos
-    @peces = @peces.left_joins(:especies_catalogos).where("#{EspecieCatalogo.table_name}.#{EspecieCatalogo.attribute_alias(:catalogo_id)} IN (?)", params[:edo_cons]) if params[:edo_cons].present?
+    if params[:edo_cons].present?
+      columna = catalogos[EspecieCatalogo.attribute_alias(:catalogo_id)]
+
+      @peces = @peces.left_joins(:especies_catalogos)
+        .where(columna.in(Array(params[:edo_cons])))
+    end
 
     # Filtro de grupo iconico
     if params[:grupos_iconicos].present? && params[:grupos_iconicos].any?
       ids = params[:grupos_iconicos].map{ |id| ",#{id}," }
-      @peces = @peces.where("#{Especie.table_name}.#{Especie.attribute_alias(:ancestry_ascendente_directo)} REGEXP ?", ids.join('|'))
+      columna = especies[
+        Especie.attribute_alias(:ancestry_ascendente_directo)
+      ]
+
+      condicion = Arel::Nodes::Regexp.new(
+        columna, Arel::Nodes.build_quoted(ids.join('|'))
+      )
+
+      @peces = @peces.where(condicion)
     end
 
     # La asigno aqui para que se encuentre más abajo
@@ -91,10 +173,28 @@ class Pmc::PecesController < Pmc::PmcController
     respond_to do |format|
       format.html {}
       format.json do
-        @peces_json = @peces.map do |t|
+        peces = @peces.to_a
+
+        grupos_conabio = if peces.empty?
+          {}
+        else
+          Pmc::PezPropiedad
+            .joins(:propiedad)
+            .where(especie_id: peces.map(&:id))
+            .where(Pmc::Propiedad.arel_table[:tipo_propiedad].eq('Grupo CONABIO'))
+            .order(Pmc::Propiedad.arel_table[:id].asc)
+            .pluck(
+              Pmc::PezPropiedad.arel_table[:especie_id],
+              Pmc::Propiedad.arel_table[:nombre_propiedad]
+            )
+            .group_by(&:first)
+            .transform_values { |filas| filas.first.last }
+        end
+
+        @peces_json = peces.map do |t|
           { id: t.id, nombre_comun: t.nombre_comun_principal, nombre_cientifico: t.nombre_cientifico,
             foto: t.imagen, categoria_taxonomica: t.nombre_categoria_taxonomica,
-            grupo: t.propiedades.where(tipo_propiedad: 'Grupo CONABIO').map(&:nombre_propiedad).first }
+            grupo: grupos_conabio[t.id] }
         end
 
         render json: @peces_json
@@ -158,18 +258,135 @@ class Pmc::PecesController < Pmc::PmcController
 
   def dameNombre
     tipo = params[:tipo]
+    termino = params[:term]
+
+    unless %w[cientifico comunes].include?(tipo)
+      return render json: [{error: 'no encontre'}],
+                    status: :bad_request
+    end
+
+    valido = termino.is_a?(String) &&
+      termino.length <= 255 &&
+      !termino.match?(/[[:cntrl:]]/)
+
+    return head :bad_request unless valido
+
+    termino = termino.strip
+
+    return render json: [] if termino.length < 2
+
+    patron = "%#{Especie.sanitize_sql_like(termino, '!')}%"
+
     case tipo
     when 'cientifico'
-      render json: Pmc::Pez.nombres_cientificos_peces.where("nombre_cientifico LIKE ?", "%#{params[:term]}%").to_json
+      columna = Especie.arel_table[
+        Especie.attribute_alias(:nombre_cientifico)
+      ]
+
+      consulta = Pmc::Pez.nombres_cientificos_peces
     when 'comunes'
-      render json: Pmc::Pez.nombres_comunes_peces.where("nombres_comunes LIKE ?", "%#{params[:term]}%").to_json
-    else
-      render json: [{error: 'no encontre'}].to_json
+      columna = Adicional.arel_table[:nombres_comunes]
+
+      consulta = Pmc::Pez.nombres_comunes_peces
     end
+
+    resultados = consulta.where(columna.matches(patron, '!'))
+      .order(columna.asc, Pmc::Pez.arel_table[:especie_id].asc)
+      .limit(50)
+
+    render json: resultados.as_json(only: [:especie_id, :label])
   end
 
 
   private
+
+  def id_filtro_valido?(valor)
+    (valor.is_a?(String) || valor.is_a?(Integer)) &&
+      valor.to_s.match?(/\A[0-9]{1,10}\z/) &&
+      valor.to_i.between?(1, 2_147_483_647)
+  end
+
+  def valida_parametros_busqueda
+    [:id, :grupos].each do |clave|
+      valor = params[clave]
+
+      next if valor.nil? || valor == ''
+
+      return head :bad_request unless id_filtro_valido?(valor)
+    end
+
+    filtros = [
+      :pesquerias, :tipo_capturas, :tipo_vedas,
+      :procedencias, :edo_cons, :grupos_iconicos
+    ]
+
+    filtros.each do |clave|
+      valores = params[clave]
+
+      next if valores.nil?
+
+      valido = valores.is_a?(Array) &&
+        valores.size <= 200 &&
+        valores.all? { |valor| id_filtro_valido?(valor) }
+
+      return head :bad_request unless valido
+    end
+
+    cnp = params[:cnp]
+
+    unless cnp.nil?
+      permitidos = Pmc::Criterio.dame_filtros[:cnp].map do |_, valor|
+        valor.to_s
+      end
+
+      valido = cnp.is_a?(Array) &&
+        cnp.size <= permitidos.size &&
+        cnp.all? do |valor|
+          valor.is_a?(String) && permitidos.include?(valor)
+        end
+
+      return head :bad_request unless valido
+    end
+
+    nombre = params[:nombre]
+
+    unless nombre.nil?
+      valido = nombre.is_a?(String) &&
+        nombre.length <= 255 &&
+        !nombre.match?(/[[:cntrl:]]/)
+
+      return head :bad_request unless valido
+    end
+
+    zonas = params[:zonas]
+
+    unless zonas.nil?
+      valido = zonas.is_a?(Array) &&
+        zonas.size <= 6 &&
+        zonas.all? { |zona| %w[0 1 2 3 4 5].include?(zona) }
+
+      return head :bad_request unless valido
+    end
+
+    recomendaciones = params[:semaforo_recomendacion]
+
+    unless recomendaciones.nil?
+      valido = recomendaciones.is_a?(Array) &&
+        recomendaciones.size <= 5 &&
+        recomendaciones.all? do |valor|
+          %w[v a r star sn].include?(valor)
+        end
+
+      return head :bad_request unless valido
+    end
+
+    commit = params[:commit]
+
+    unless commit.nil?
+      return head :bad_request unless commit.is_a?(String) &&
+        commit.length <= 50
+    end
+  end
 
   # Use callbacks to share common setup or constraints between actions.
   def set_pez

@@ -19,15 +19,72 @@ class Pmc::Pez < ActiveRecord::Base
 
   scope :select_peces, -> { select([:nombre_comun_principal, :valor_total, :valor_zonas, :imagen, :con_estrella]).
       select("peces.especie_id").select_especie.select_categoria_taxonomica }
-  scope :select_especie, -> { select("#{Especie.table_name}.#{Especie.attribute_alias(:nombre_cientifico)} AS nombre_cientifico, #{Especie.table_name}.#{Especie.attribute_alias(:ancestry_ascendente_directo)} AS ancestry_ascendente_directo, #{Especie.table_name}.#{Especie.attribute_alias(:nombre_autoridad)} AS nombre_autoridad, #{Especie.table_name}.#{Especie.attribute_alias(:id)} AS id, #{Especie.table_name}.#{Especie.attribute_alias(:estatus)} AS estatus") }
-  scope :select_categoria_taxonomica, -> { select("#{CategoriaTaxonomica.table_name}.#{CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)} AS nombre_categoria_taxonomica") }
+  scope :select_especie, -> {
+    especies = Especie.arel_table
+
+    atributos = [
+      :nombre_cientifico,
+      :ancestry_ascendente_directo,
+      :nombre_autoridad,
+      :id,
+      :estatus
+    ]
+
+    select(
+      atributos.map do |atributo|
+        columna = Especie.attribute_alias(atributo) || atributo
+
+        especies[columna].as(atributo.to_s)
+      end
+    )
+  }
+
+  scope :select_categoria_taxonomica, -> {
+    categorias = CategoriaTaxonomica.arel_table
+
+    columna = CategoriaTaxonomica.attribute_alias(
+      :nombre_categoria_taxonomica
+    )
+
+    select(
+      categorias[columna].as('nombre_categoria_taxonomica')
+    )
+  }
 
   scope :filtros_peces, -> { select_peces.distinct.left_joins(:criterios, :peces_propiedades, :adicional, :categoria_taxonomica).
       order(con_estrella: :desc, valor_total: :asc, tipo_imagen: :asc).order(Especie.arel_table[Especie.attribute_alias(:nombre_cientifico)].asc) }
 
-  scope :nombres_peces, -> { select([:especie_id, :nombre_cientifico, :nombres_comunes])}
-  scope :nombres_cientificos_peces, -> { select(:especie_id).select("nombre_cientifico as label")}
-  scope :nombres_comunes_peces, -> { select(:especie_id).select("nombres_comunes as label")}
+  scope :nombres_peces, -> {
+    especies = Especie.arel_table
+    adicionales = Adicional.arel_table
+
+    left_joins(:adicional).select(
+      arel_table[:especie_id],
+      especies[Especie.attribute_alias(:nombre_cientifico)]
+        .as('nombre_cientifico'),
+      adicionales[:nombres_comunes].as('nombres_comunes')
+    ).distinct
+  }
+
+  scope :nombres_cientificos_peces, -> {
+    columna = Especie.arel_table[
+      Especie.attribute_alias(:nombre_cientifico)
+    ]
+
+    joins(:especie).select(
+      arel_table[:especie_id],
+      columna.as('label')
+    ).where(columna.not_eq(nil)).distinct
+  }
+
+  scope :nombres_comunes_peces, -> {
+    columna = Adicional.arel_table[:nombres_comunes]
+
+    joins(:adicional).select(
+      arel_table[:especie_id],
+      columna.as('label')
+    ).where(columna.not_eq(nil)).distinct
+  }
 
   attr_accessor :guardar_manual, :anio, :valor_por_zona, :nombre, :importada, :nacional_importada, :en_riesgo, :veda_perm_dep
 

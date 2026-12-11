@@ -1,166 +1,252 @@
 module PecesHelper
 
   def checkboxGruposIconicos
-    checkBoxes = ''
-    grupos = params[:grupos_iconicos] || [] 
+    grupos = Array(params[:grupos_iconicos]).map(&:to_s)
 
-    @grupos.each do |taxon|  # Para tener los grupos ordenados
-      checkBoxes << "<label>"
-      checkBoxes << check_box_tag('grupos_iconicos[]', taxon.id, grupos.include?(taxon.id.to_s), id: "grupos_iconicos_#{taxon.id}")
-      checkBoxes << "<span class='mx-1'>"
-      checkBoxes << "<span title = '#{taxon.nombre_comun_principal}' class = 'btn-title #{taxon.nombre_cientifico.parameterize}-ev-icon'>"
-      checkBoxes << "</span>"
-      checkBoxes << "</span>"
-      checkBoxes << "</label>"
-    end
+    safe_join(@grupos.map do |taxon|
+      checkbox = check_box_tag(
+        'grupos_iconicos[]',
+        taxon.id,
+        grupos.include?(taxon.id.to_s),
+        id: "grupos_iconicos_#{taxon.id}"
+      )
 
-    checkBoxes.html_safe
+      icono = tag.span(
+        title: taxon.nombre_comun_principal,
+        class: "btn-title #{taxon.nombre_cientifico.parameterize}-ev-icon"
+      )
+
+      tag.label(safe_join([
+        checkbox,
+        tag.span(icono, class: 'mx-1')
+      ]))
+    end)
   end
 
   def checkboxSemaforo
-    checkBoxes = ''
-    s = {:v => ['Recomendable','semaforo-recomendable'], :a => ['Poco recomendable','semaforo-moderado'], :r => ['Evita','semaforo-evita']}
-    seleccionados = params[:semaforo_recomendacion] || []
+    opciones = {
+      v: ['Recomendable', 'semaforo-recomendable'],
+      a: ['Poco recomendable', 'semaforo-moderado'],
+      r: ['Evita', 'semaforo-evita']
+    }
 
-    s.each do |k,v|
-      checkBoxes << "<label>"
-      checkBoxes << check_box_tag('semaforo_recomendacion[]', k, seleccionados.include?(k.to_s), id: "semaforo_recomendacion_#{v[0].parameterize}")
-      checkBoxes << "<span class='mx-1'>"
-      checkBoxes << "<span title = '#{v[0]}' class = 'btn-zona-#{k} btn-title'>"
-      checkBoxes << "<i class = '#{v[1]}-ev-icon'></i>"
-      checkBoxes << "</span>"
-      checkBoxes << "</span>"
-      checkBoxes << "</label>"
-    end
-
-    checkBoxes.html_safe
+    checkbox_opciones_semaforo(opciones)
   end
 
   def checkboxSustentable
-    checkBoxes = ''
-    s = {:star => ['Pesquerías que hacen esfuerzos para ser sustentables','certificacion'], :sn => ['Especies sin datos','semaforo-no-datos']}
-    seleccionados = params[:semaforo_recomendacion] || []
+    opciones = {
+      star: ['Pesquerías que hacen esfuerzos para ser sustentables', 'certificacion'],
+      sn: ['Especies sin datos', 'semaforo-no-datos']
+    }
 
-    s.each do |k,v|
-      checkBoxes << "<label>"
-      checkBoxes << check_box_tag('semaforo_recomendacion[]', k, seleccionados.include?(k.to_s), id: "semaforo_recomendacion_#{v[0].parameterize}")
-      checkBoxes << "<span class='mx-1'>"
-      checkBoxes << "<span title = '#{v[0]}' class = 'btn-zona-#{k} btn-title'>"
-      checkBoxes << "<i class = '#{v[1]}-ev-icon'></i>"
-      checkBoxes << "</span>"
-      checkBoxes << "</span>"
-      checkBoxes << "</label>"
-    end
-
-    checkBoxes.html_safe
+    checkbox_opciones_semaforo(opciones)
   end
 
-  def checkboxCriteriosPeces(cat, ico=false, titulo=false)
-    checkBoxes= titulo ? "<h6><strong>#{titulo}</strong></h6>" : ""
+  def checkbox_opciones_semaforo(opciones)
+    seleccionados = Array(params[:semaforo_recomendacion]).map(&:to_s)
 
-    cat.each do |k, valores|
-      filtros = params[k] || []
+    safe_join(opciones.map do |clave, (titulo, icono)|
+      checkbox = check_box_tag(
+        'semaforo_recomendacion[]',
+        clave,
+        seleccionados.include?(clave.to_s),
+        id: "semaforo_recomendacion_#{titulo.parameterize}"
+      )
+
+      contenido = tag.span(
+        tag.i(class: "#{icono}-ev-icon"),
+        title: titulo,
+        class: "btn-zona-#{clave} btn-title"
+      )
+
+      tag.label(safe_join([
+        checkbox,
+        tag.span(contenido, class: 'mx-1')
+      ]))
+    end)
+  end
+
+  def checkboxCriteriosPeces(cat, ico = false, titulo = false)
+    elementos = []
+    elementos << tag.h6(tag.strong(titulo)) if titulo
+
+    cat.each do |clave, valores|
+      filtros = Array(params[clave]).map(&:to_s)
+
       valores.each do |edo, id|
         edo_p = edo.parameterize
-        next if edo_p == 'sin-datos' || edo_p == 'no-aplica'
-        checkBoxes << "<div class='custom-control custom-switch'>"
-        checkBoxes << check_box_tag("#{k}[]", id, filtros.include?(id.to_s), :id => "#{k}_#{edo_p}", class: 'custom-control-input')
-        checkBoxes << "<label class = '#{k} custom-control-label' for='#{k}_#{edo_p}'>"
-        checkBoxes << "<span class='mx-1'>"
-        checkBoxes << "<span title = '#{edo}' class = '#{'btn-title' if ico}'>"
-        checkBoxes << edo unless ico
-        checkBoxes << "<i class='#{edo_p}-ev-icon'></i>" if ico
-        checkBoxes << "</span>"
-        checkBoxes << "</span>"
-        checkBoxes << "</label>"
-        checkBoxes << "</div>"
+        next if %w[sin-datos no-aplica].include?(edo_p)
 
+        identificador = "#{clave}_#{edo_p}"
+
+        checkbox = check_box_tag(
+          "#{clave}[]",
+          id,
+          filtros.include?(id.to_s),
+          id: identificador,
+          class: 'custom-control-input'
+        )
+
+        contenido = ico ? tag.i(class: "#{edo_p}-ev-icon") : edo
+
+        etiqueta = tag.label(
+          tag.span(
+            tag.span(
+              contenido,
+              title: edo,
+              class: ico ? 'btn-title' : ''
+            ),
+            class: 'mx-1'
+          ),
+          class: "#{clave} custom-control-label",
+          for: identificador
+        )
+
+        elementos << tag.div(
+          safe_join([checkbox, etiqueta]),
+          class: 'custom-control custom-switch'
+        )
       end
     end
-    checkBoxes.html_safe
+
+    safe_join(elementos)
   end
 
-
   def dibujaZonasPez(c, i)
-    lista = ''
-    lista << "<span class='btn-zona btn-zona-#{@pez.valor_zonas[i]}' tooltip-title='#{c[:nombre]}'>"
-    lista << "<i class = '#{valorAIcono(@pez[:valor_zonas][i])}-ev-icon'></i>"
-    lista << "<b>#{c[:tipo_propiedad]}</b>"
-    lista << "</span>"
-    lista
+    valor = @pez.valor_zonas[i]
+
+    tag.span(
+      safe_join([
+        tag.i(class: "#{valorAIcono(valor)}-ev-icon"),
+        tag.b(c[:tipo_propiedad])
+      ]),
+      class: "btn-zona btn-zona-#{valor}",
+      'tooltip-title' => c[:nombre]
+    )
   end
 
   def muestraCertificacion
-    html = ''
+    safe_join(@pez.criterio_propiedades.pesquerias.map do |p|
+      enlace = link_to(
+        tag.i(class: 'certificacion-ev-icon'),
+        'http://comepesca.com/conoce-comepesca/#directorio-comercial',
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        class: 'btn btn-xs btn-basica btn-zona-star btn-title'
+      )
 
-    @pez.criterio_propiedades.pesquerias.each do |p|
-      html << link_to('<i class="certificacion-ev-icon"></i>'.html_safe, "http://comepesca.com/conoce-comepesca/#directorio-comercial", target: '_blank', class: 'btn btn-xs btn-basica btn-zona-star btn-title')
-      html << "<em class='popover-certificacion'><strong>#{p.nombre_propiedad}</strong><br /><small>#{p.descripcion}</small></em>"
-    end
+      descripcion = tag.em(
+        safe_join([
+          tag.strong(p.nombre_propiedad),
+          tag.br,
+          tag.small(p.descripcion)
+        ]),
+        class: 'popover-certificacion'
+      )
 
-    html
+      safe_join([enlace, descripcion])
+    end)
   end
 
   def filtrosUsados
     filtros_usados = []
 
     grupos = params[:grupos_iconicos] || []
-    @grupos.each do |taxon|  # Para tener los grupos ordenados
-      filtros_usados << "<span title = '#{taxon.nombre_comun_principal}' class = 'btn-title'><i class = '#{taxon.nombre_cientifico.parameterize}-ev-icon'></i></span>" if grupos.include?(taxon.id.to_s)
+
+    @grupos.each do |taxon|
+      next unless grupos.include?(taxon.id.to_s)
+
+      filtros_usados << tag.span(
+        tag.i(class: "#{taxon.nombre_cientifico.parameterize}-ev-icon"),
+        title: taxon.nombre_comun_principal,
+        class: 'btn-title'
+      )
     end
 
     seleccionados = params[:semaforo_recomendacion] || []
-    s = {:v => ['Recomendable','semaforo-recomendable'], :a => ['Poco recomendable','semaforo-moderado'], :r => ['Evita','semaforo-evita'], :star => ['Pesquerías que hacen esfuerzos para ser sustentables','certificacion'], :sn => ['Especies sin datos','semaforo-no-datos']}
-    s.each do |k,v|
-      filtros_usados << "<span title = '#{v[0]}' class = 'btn-title'><i class = 'btn-zona btn-zona-#{k} #{v[1]}-ev-icon'></i></span>" if seleccionados.include?(k.to_s)
+
+    semaforo = {
+      v: ['Recomendable', 'semaforo-recomendable'],
+      a: ['Poco recomendable', 'semaforo-moderado'],
+      r: ['Evita', 'semaforo-evita'],
+      star: ['Pesquerías que hacen esfuerzos para ser sustentables', 'certificacion'],
+      sn: ['Especies sin datos', 'semaforo-no-datos']
+    }
+
+    semaforo.each do |k, v|
+      next unless seleccionados.include?(k.to_s)
+
+      filtros_usados << tag.span(
+        tag.i(class: "btn-zona btn-zona-#{k} #{v[1]}-ev-icon"),
+        title: v[0],
+        class: 'btn-title'
+      )
     end
 
     [:zonas, :tipo_vedas, :tipo_capturas, :procedencias, :cnp, :edo_cons].each do |f|
       filtros = params[f]
-      next unless (filtros.present? && filtros.any?)
+      next unless filtros.present? && filtros.any?
 
       case f
-      when :zonas, :cnp
-        @filtros[f].each do |edo, id|
-          edo_p = edo.parameterize
-          next if edo_p == 'sin-datos' || edo_p == 'no-aplica'
-          if filtros.include?(id.to_s)
-            filtros_usados << "<i title = '#{edo}' class = '#{f} btn-title btn-default'>#{edo}</i>"
-          end
-        end
       when :edo_cons
-        filtros = Array(params[f]).map { |f| f.to_i }
-        if @filtros[f].present? 
-          @filtros[f].each do |k,v|
-            v.each do |catalogo|
-              next unless filtros.include?(catalogo.id)
-              filtros_usados.unshift("<span title='#{catalogo.descripcion}' class='btn-title'><i class = '#{catalogo.descripcion.estandariza}-ev-icon'></i></span>")
+        ids = Array(filtros).map(&:to_i)
+
+        if @filtros[f].present?
+          @filtros[f].each do |_, valores|
+            valores.each do |catalogo|
+              next unless ids.include?(catalogo.id)
+
+              filtros_usados.unshift(
+                tag.span(
+                  tag.i(class: "#{catalogo.descripcion.estandariza}-ev-icon"),
+                  title: catalogo.descripcion,
+                  class: 'btn-title'
+                )
+              )
             end
-          
           end
         end
-        
       else
-        @filtros[f].map{|k| [k.nombre_propiedad, k.id]}.each do |edo, id|
-          edo_p = edo.parameterize
-          next if edo_p == 'sin-datos' || edo_p == 'no-aplica'
-          if filtros.include?(id.to_s)
-            filtros_usados << "<i title = '#{edo}' class = '#{f} btn-title btn-default'>#{edo}</i>"
-          end
+        valores = if [:zonas, :cnp].include?(f)
+                    @filtros[f]
+                  else
+                    @filtros[f].map { |k| [k.nombre_propiedad, k.id] }
+                  end
+
+        valores.each do |edo, id|
+          next if %w[sin-datos no-aplica].include?(edo.parameterize)
+          next unless filtros.include?(id.to_s)
+
+          filtros_usados << tag.i(
+            edo,
+            title: edo,
+            class: "#{f} btn-title btn-default"
+          )
         end
       end
-      
     end
 
     grupo = params[:grupos] || ''
+
     @filtros[:grupos].each do |g|
-      if g.id == grupo.to_i
-        filtros_usados << "<span title='Grupo seleccionado' class='btn-title'><i class='label label-primary'>#{g.nombre_propiedad}</i></span>"
-      end
+      next unless g.id == grupo.to_i
+
+      filtros_usados << tag.span(
+        tag.i(g.nombre_propiedad, class: 'label label-primary'),
+        title: 'Grupo seleccionado',
+        class: 'btn-title'
+      )
     end
 
-    filtros_usados << "<span title='Taxón seleccionado' class='btn-title'><i class='label label-primary'>#{params[:nombre]}</i></span>" if params[:nombre].present?
-    filtros_usados.join(' | ')
+    if params[:nombre].present?
+      filtros_usados << tag.span(
+        tag.i(params[:nombre], class: 'label label-primary'),
+        title: 'Taxón seleccionado',
+        class: 'btn-title'
+      )
+    end
+
+    safe_join(filtros_usados, ' | ')
   end
 
   def valorAColor valor

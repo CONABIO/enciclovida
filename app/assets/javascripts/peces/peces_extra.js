@@ -20,6 +20,12 @@ var asignaFiltros = function(params)
 };
 
 $(document).ready(function(){
+
+        $(document).on('click', '.cerrar-popover-pez', function(event){
+                event.preventDefault();
+                $('[data-toggle="popover"]').popover('hide');
+        });
+
 	TYPES = ['peces'];
 	soulmateAsigna('peces');
 	
@@ -31,7 +37,32 @@ $(document).ready(function(){
 		jQuery.get(pestaña).done(function(data){
 			button.popover({
 				html:true,
-				sanitize:false,
+				sanitize:true,
+                                whiteList: {
+                                    '*': ['class', 'id', 'title', 'aria-hidden', 'aria-label', 'tooltip-title'],
+                                    a: ['href', 'target', 'rel'],
+                                    button: ['type'],
+                                    div: [],
+                                    span: [],
+                                    p: [],
+                                    h5: [],
+                                    h6: [],
+                                    strong: [],
+                                    b: [],
+                                    i: [],
+                                    em: [],
+                                    small: [],
+                                    br: [],
+                                    hr: [],
+                                    ul: [],
+                                    li: [],
+                                    table: [],
+                                    thead: [],
+                                    tbody: [],
+                                    tr: [],
+                                    th: ['colspan', 'rowspan'],
+                                    td: ['colspan', 'rowspan']
+                                },
 				container: 'body',
 				placement: function(){
 					if($(window).width() < 990){
@@ -46,7 +77,12 @@ $(document).ready(function(){
 				},
 				trigger: 'manual',
 				content: data,
-			}).popover('show').attr('onclick',"$('[data-toggle=\"popover\"]').not(this).popover('hide'); $(this).popover('show');");
+			}).popover('show');
+
+			button.off('click.pezPopover').on('click.pezPopover', function(){
+			    $('[data-toggle="popover"]').not(this).popover('hide');
+			    $(this).popover('show');
+			});
 		});
 	});
 	

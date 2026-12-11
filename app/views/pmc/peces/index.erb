@@ -56,5 +56,26 @@
 <% end %>
 
 <div class="biodiversidad col mx-auto" style="max-width: 1140px;">
-  <%= @doc.html_safe %>
+  <%= sanitize(
+  @doc,
+  tags: %w[
+    div section article figure figcaption
+    h1 h2 h3 h4 h5 h6
+    p span br hr strong b em i small
+    ul ol li a img
+    table thead tbody tfoot tr th td
+    blockquote sup sub
+    map area button
+  ],
+  attributes: %w[
+    id class title alt href src
+    width height colspan rowspan
+    name usemap coords shape
+    target rel type
+    data-toggle data-target
+    aria-expanded aria-controls
+    aria-labelledby aria-hidden
+    role
+  ]
+) %>
 </div>
