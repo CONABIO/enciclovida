@@ -28,7 +28,11 @@
     <script type="text/javascript">
         $(document).ready(function(){
             <% if (params[:id].present? || params[:id_gi].present?) && params[:nivel].present? && params[:cat].present? %>
-            cat_tax_asociadas('<%= params[:id].present? ? params[:id] : params[:id_gi] %>','<%= params[:nivel] %>','<%= params[:cat] %>');
+            cat_tax_asociadas(
+                <%= raw json_escape((params[:id].present? ? params[:id] : params[:id_gi]).to_s.to_json) %>,
+                <%= raw json_escape(params[:nivel].to_s.to_json) %>,
+                <%= raw json_escape(params[:cat].to_s.to_json) %>
+            );
             <% end %>
         });
     </script>

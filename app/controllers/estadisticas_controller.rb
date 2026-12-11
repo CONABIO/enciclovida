@@ -1,7 +1,9 @@
 class EstadisticasController < ApplicationController
 
+  before_action :valida_parametros_estadisticas, only: :show
+
   layout 'estadisticas'
-  before_action :filtros_iniciales, only: [:show]
+  before_action :cache_filtros_ev, only: [:show]
 
   def show
     # Por si no coincidio nada
@@ -19,7 +21,10 @@ class EstadisticasController < ApplicationController
       next if Estadistica::ESTADISTICAS_QUE_NO.index(estadistica.id)
       @estadisticas[estadistica.id] = {
           'nombre_estadistica': estadistica.descripcion_estadistica,
-          'conteo': EspecieEstadistica.all.where("estadistica_id = #{estadistica.id} AND conteo > 0").size
+          'conteo': EspecieEstadistica
+              .where(estadistica_id: estadistica.id)
+              .where(EspecieEstadistica.arel_table[:conteo].gt(0))
+              .count
       }
     end
     @totales_estadisticas = build_json_to_statics(@estadisticas)
@@ -35,13 +40,6 @@ class EstadisticasController < ApplicationController
   private
 
   # Los filtros de la busqueda avanzada y de los resultados
-  def filtros_iniciales
-    @reinos = Especie.select_grupos_iconicos.where(nombre_cientifico: Busqueda::GRUPOS_REINOS)
-    @animales = Especie.select_grupos_iconicos.where(nombre_cientifico: Busqueda::GRUPOS_ANIMALES)
-    @plantas = Especie.select_grupos_iconicos.where(nombre_cientifico: Busqueda::GRUPOS_PLANTAS_Y_HONGOS)
-    @nom_cites_iucn_todos = Catalogo.nom_cites_iucn_todos
-    @distribuciones = TipoDistribucion.distribuciones(I18n.locale.to_s == 'es-cientifico')
-  end
 
   def resultados_avanzada_estadistica
 
@@ -61,7 +59,6 @@ class EstadisticasController < ApplicationController
     @totales_estadisticas = build_json_to_statics(busqueda.estadisticas)
 
     respond_to do |format|
-      filtros_iniciales
       set_filtros
       format.html { render action: 'show' }
     end
@@ -71,22 +68,20 @@ class EstadisticasController < ApplicationController
   def set_filtros
     @setParams = {}
 
-    params.each do |k,v|
-      # Evitamos valores vacios
-      next unless v.present?
+    escalares = %i[id nombre por_pagina tipoResultado]
+    arreglos = %i[edo_cons dist prior estatus showEstadisticas]
 
-      case k
-      when 'id', 'nombre', 'por_pagina', 'tipoResultado'
-        @setParams[k] = v
-      when 'edo_cons', 'dist', 'prior', 'estatus', 'showEstadisticas'
-        if @setParams[k].present?
-          @setParams[k] << v.map{ |x| x.parameterize if x.present?}
-        else
-          @setParams[k] = v.map{ |x| x.parameterize if x.present?}
-        end
-      else
-        next
-      end
+    escalares.each do |clave|
+      valor = params[clave]
+      @setParams[clave.to_s] = valor if valor.present?
+    end
+
+    arreglos.each do |clave|
+      valores = params[clave]
+      next unless valores.is_a?(Array)
+
+      valores = valores.reject(&:blank?).map(&:to_s)
+      @setParams[clave.to_s] = valores if valores.any?
     end
   end
 
@@ -106,8 +101,18 @@ class EstadisticasController < ApplicationController
     visit = agrega_hijo(estadisticas, "Visitas")
     otros = agrega_hijo(estadisticas, "Otros")
 
-    datos.each do |d|
-      dato = d.values.first
+    registros = case datos
+                when Hash
+                  datos.values
+                when Array
+                  datos.flat_map(&:values)
+                when NilClass
+                  []
+                else
+                  raise ArgumentError, 'Formato de estadisticas invalido'
+                end
+
+    registros.each do |dato|
       estd = dato[:nombre_estadistica]
 
       if estd.include?('Fotos') || estd.include?('Audio') || estd.include?('Videos')
@@ -169,5 +174,90 @@ class EstadisticasController < ApplicationController
     end
     padre
   end
+
+
+  def valida_parametros_estadisticas
+    filtros_ids = %i[
+      dist edo_cons prior showEstadisticas ambiente reg
+    ]
+
+    filtros_ids.each do |clave|
+      valor = params[clave]
+      next if valor.nil?
+
+      unless valor.is_a?(Array) && valor.all? { |v|
+        v.nil? || v == '' || id_estadistica_valido?(v)
+      }
+        return head :bad_request
+      end
+    end
+
+    if params[:estatus]
+      permitidos = Especie::ESTATUS.map { |e| e.first.to_s }
+
+      unless params[:estatus].is_a?(Array) &&
+             params[:estatus].all? { |v|
+               permitidos.include?(v.to_s)
+             }
+        return head :bad_request
+      end
+    end
+
+    %i[id id_gi solo_categoria].each do |clave|
+      valor = params[clave]
+      next if valor.nil? || valor == ''
+
+      return head :bad_request unless id_estadistica_valido?(valor)
+    end
+
+    pagina = params[:pagina]
+
+    unless pagina.nil?
+      return head :bad_request unless
+        id_estadistica_valido?(pagina) &&
+        pagina.to_i <= 10_000
+    end
+
+    por_pagina = params[:por_pagina]
+
+    unless por_pagina.nil?
+      return head :bad_request unless
+        id_estadistica_valido?(por_pagina) &&
+        Busqueda::POR_PAGINA.include?(por_pagina.to_i)
+    end
+
+    if params[:nombre] &&
+       (!params[:nombre].is_a?(String) || params[:nombre].length > 255)
+      return head :bad_request
+    end
+
+    tipo = params[:tipoResultado]
+
+    unless tipo.nil? || tipo == '' ||
+           %w[mayorCero cero mayorIgualCero].include?(tipo)
+      return head :bad_request
+    end
+
+    nivel = params[:nivel]
+
+    unless nivel.nil? || nivel == '' ||
+           %w[>= > = <= <].include?(nivel)
+      return head :bad_request
+    end
+
+    if params[:cat] && !params[:cat].is_a?(String)
+      return head :bad_request
+    end
+  end
+
+  def id_estadistica_valido?(valor)
+    return false unless valor.is_a?(String) || valor.is_a?(Integer)
+    return false unless valor.to_s.match?(/\A[0-9]+\z/)
+
+    valor.to_i.between?(1, 2_147_483_647)
+  end
+
+  private :valida_parametros_estadisticas, :id_estadistica_valido?
+
 
 end
