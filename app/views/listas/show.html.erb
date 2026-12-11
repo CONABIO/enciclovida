@@ -5,7 +5,7 @@
 <% end %>
 
 <div class="enlaces_acciones">
-  <%= accionesEnlaces(@lista, @accion).html_safe %>
+  <%= acciones_lista(@lista, vista: :show) %>
 </div>
 
 <table style="max-width:1000px;" id="tabla_form"><tr>
@@ -14,7 +14,25 @@
       <legend class="leyenda"><%= link_to @titulo, lista_path(@lista) %></legend>
       <p>
         <strong>Información a exportar:</strong><br>
-        <%= despliegaLista(@lista, limit: 10) %>
+        <% incompatibles = @lista.columnas_incompatibles %>
+
+        <% if incompatibles.any? %>
+          <div class="alert alert-warning" role="alert">
+            Esta lista contiene columnas antiguas que ya no son compatibles
+            con EncicloVida.
+
+            <p>
+              Columnas incompatibles:
+              <%= incompatibles.join(', ') %>
+            </p>
+
+            <%= link_to 'Actualizar columnas',
+                        edit_lista_path(@lista),
+                        class: 'btn btn-warning btn-sm' %>
+          </div>
+        <% else %>
+          <%= despliegaLista(@lista, limit: 10) %>
+        <% end %>
       </p>
       <p>
         <strong>Fecha de creación:</strong>

@@ -6,7 +6,10 @@ class Lista < ActiveRecord::Base
   attr_accessor :tabla_catalogos, :taxa_superior  # Es un booleano para saber si ya hizo el query al menos una vez
   attr_accessor :es_busqueda, :region, :validacion
   validates :nombre_lista, :presence => true, :uniqueness => true
-  before_update :quita_repetidos
+  validates :nombre_lista, length: { maximum: 255 }
+
+  before_update :quita_repetidos,
+                if: :will_save_change_to_cadena_especies?
 
   #validates :formato, :presence => true
 
@@ -67,11 +70,41 @@ class Lista < ActiveRecord::Base
         datos_taxon = []
 
         columnas_csv.each do |col|
-          datos_taxon << taxon.public_send(col)
+          datos_taxon << valor_seguro_csv(valor_columna_validada(taxon, col))
         end
         csv << datos_taxon
       end
     end
+  end
+
+  # Identifica columnas historicas que ya no estan permitidas.
+  # Evita que las hojas de calculo interpreten texto como formulas.
+  def valor_seguro_csv(valor)
+    return valor unless valor.is_a?(String)
+
+    if valor.match?(/\A(?:[\s\u0000-\u001f]*[=+\-@]|[\t\r\n])/)
+      "'#{valor}"
+    else
+      valor
+    end
+  end
+
+  def valor_columna(taxon, columna)
+    self.class.valida_columnas!([columna])
+    valor_columna_validada(taxon, columna)
+  end
+
+  private def valor_columna_validada(taxon, columna)
+    case columna
+    when 'catalogo_id'
+      taxon.scat&.catalogo_id
+    else
+      taxon.public_send(columna)
+    end
+  end
+
+  def columnas_incompatibles
+    columnas.to_s.split(',') - self.class.columnas_permitidas
   end
 
   def self.columnas_permitidas
@@ -202,7 +235,7 @@ class Lista < ActiveRecord::Base
 
         cols.each do |a|
           begin
-            sheet.add_cell(fila,columna,t.try(a))
+            sheet.add_cell(fila,columna,valor_columna_validada(t, a))
           rescue  # Por si existe algun error en la evaluacion de algun campo
             sheet.add_cell(fila,columna,'¡Hubo un error!')
           end
@@ -345,7 +378,57 @@ class Lista < ActiveRecord::Base
 end
 
   # Para asignar los datos de una lista de ids de especies, hacia un excel o csv, el recurso puede ser un string o un objeto
+  private def asociaciones_para_columnas(cols)
+    asociaciones = []
+
+    grupos = {
+      scat: %w[catalogo_id x_idcat x_snib_id x_num_reg],
+      proveedor: %w[x_naturalista_id x_naturalista_fotos],
+      adicional: %w[x_nombre_comun_principal x_foto_principal x_naturalista_fotos x_bdi_fotos],
+      categoria_taxonomica: %w[x_categoria_taxonomica],
+      nombres_comunes: %w[x_nombres_comunes],
+      tipos_distribuciones: %w[x_tipo_distribucion],
+      catalogos: %w[x_nom x_iucn x_cites x_ambiente x_usos x_prioritaria x_prioritaria_conabio x_observacion_prioritarias],
+      especies_catalogos: %w[x_nom x_iucn x_cites x_ambiente x_usos x_prioritaria x_prioritaria_conabio x_observacion_prioritarias],
+      bibliografias: %w[x_bibliografia]
+    }
+
+    grupos.each do |asociacion, columnas_grupo|
+      asociaciones << asociacion if (cols & columnas_grupo).any?
+    end
+
+    asociaciones
+  end
+
+  private def prepara_reinos(registros, cols)
+    return unless cols.include?('x_snib_reino')
+
+    ids = registros.filter_map do |taxon|
+      next if taxon.is_root?
+      next unless taxon.ancestry_ascendente_directo.present?
+
+      taxon.path_ids.first
+    end.uniq
+
+    @reinos_preparados = Especie.where(id: ids)
+                               .pluck(:id, :nombre_cientifico)
+                               .to_h
+  end
+
+  private def reino_para_taxon(taxon)
+    return taxon.nombre_cientifico&.downcase if taxon.is_root?
+
+    unless @reinos_preparados
+      return taxon.root&.nombre_cientifico&.downcase
+    end
+
+    return unless taxon.ancestry_ascendente_directo.present?
+
+    @reinos_preparados[taxon.path_ids.first]&.downcase
+  end
+
   def datos(opc={})
+    self.taxones = []
     return [] unless cadena_especies.present?
 
     # Por default muestra todos
@@ -357,87 +440,106 @@ end
 
     ids = ids.map(&:to_i).uniq
 
-    Especie.where(id: ids).order(nombre_cientifico: :asc).limit(opc[:limit] ||= 300000).each do |taxon|
+    cols = columnas_array.presence || columnas.to_s.split(',')
+
+    registros = Especie.where(id: ids)
+                       .includes(*asociaciones_para_columnas(cols))
+                       .order(nombre_cientifico: :asc)
+                       .limit(opc[:limit] || 300000)
+                       .to_a
+    self.ancestros_hash = {}
+    @categorias_preparadas = self.class.columnas_categorias
+
+    if (cols & @categorias_preparadas).any?
+      ancestros_ids = registros.flat_map(&:path_ids).uniq
+
+      Especie.where(id: ancestros_ids)
+             .includes(:categoria_taxonomica)
+             .each do |ancestro|
+        categoria = ancestro.categoria_taxonomica
+        next unless categoria
+
+        ancestros_hash[ancestro.id] = {
+          nombre_cientifico: ancestro.nombre_cientifico,
+          categoria: categoria.nombre_categoria_taxonomica
+        }
+      end
+    end
+
+    prepara_reinos(registros, cols)
+
+    registros.each do |taxon|
       self.taxon = taxon
       asigna_datos
       self.taxones << taxon
     end
+
+    self.taxones
+  ensure
+    @categorias_preparadas = nil
+    @reinos_preparados = nil
   end
 
   # Para asignar los datos de una consulta de resultados, hacia un excel o csv, el recurso puede ser un string o un objeto
   def datos_descarga
+    self.taxones = []
     return unless taxones_query_orig.any?
     ids = taxones_query_orig.map(&:id)
     self.taxones_query = Especie.where(id: ids)
 
-    self.taxones = []
+    @categorias_preparadas = self.class.columnas_categorias
     arma_taxones_query
 
-    taxones_query.each do |t|
+    registros = taxones_query.to_a
+    cols = columnas_array.presence || columnas.to_s.split(',')
+
+    prepara_reinos(registros, cols)
+
+    registros.each do |t|
       self.taxon = t
       asigna_datos
       self.taxones << taxon
     end
+  ensure
+    @categorias_preparadas = nil
+    @reinos_preparados = nil
   end
 
   # Metodo que arma el query con puros includes para una mayor rapidez en la descarga
   def arma_taxones_query
-    cols = if columnas_array.present?
-      columnas_array
-    else
-      columnas.split(',') if columnas.present?
+    cols = columnas_array.presence || columnas.to_s.split(',')
+
+    self.taxones_query = taxones_query.includes(
+      *asociaciones_para_columnas(cols)
+    )
+
+    self.ancestros_hash = {}
+
+    return if (cols & COLUMNAS_CATEGORIAS_PRINCIPALES).empty?
+
+    ancestros_ids = taxones_query_orig.flat_map do |registro|
+      registro.ancestry_ascendente_obligatorio.to_s
+              .split(',')
+              .reject(&:blank?)
+    end.uniq
+
+    Especie.where(id: ancestros_ids)
+           .includes(:categoria_taxonomica)
+           .each do |ancestro|
+      next unless ancestro.categoria_taxonomica
+
+      self.ancestros_hash[ancestro.id] = {
+        nombre_cientifico: ancestro.nombre_cientifico,
+        categoria: ancestro.categoria_taxonomica.nombre_categoria_taxonomica
+      }
     end
-
-    cols.each do |col|
-
-      case col
-      when 'x_idcat'
-        self.taxones_query = taxones_query.includes(:scat)    
-      when 'x_snib_id'
-        if proveedor = taxon.proveedor
-          self.taxon.x_snib_id = proveedor.snib_id
-        end
-      when 'x_snib_reino'
-        if proveedor = taxon.proveedor
-          self.taxon.x_snib_reino = proveedor.snib_reino
-        end
-      when 'x_naturalista_id'
-        if proveedor = taxon.proveedor
-          self.taxon.x_naturalista_id = proveedor.naturalista_id
-        end
-      when 'x_nombre_comun_principal', 'x_foto_principal', 'x_naturalista_fotos', 'x_bdi_fotos'
-        self.taxones_query = taxones_query.includes(:adicional)
-      when 'x_categoria_taxonomica'
-        self.taxones_query = taxones_query.includes(:categoria_taxonomica)
-      when 'x_nombres_comunes'
-        self.taxones_query = taxones_query.includes(:nombres_comunes)
-      when 'x_tipo_distribucion'
-        self.taxones_query = taxones_query.includes(:tipos_distribuciones)
-      when 'x_nom', 'x_iucn', 'x_cites', 'x_ambiente', 'x_usos'  # Esto es una lindura!
-        self.taxones_query = taxones_query.includes(:catalogos)      
-      when 'x_bibliografia'
-        self.taxones_query = taxones_query.includes(:bibliografias) 
-      when 'x_num_reg'
-        self.taxones_query = taxones_query.includes(:scat) 
-      when 'x_reino', 'x_division', 'x_phylum', 'x_clase', 'x_orden', 'x_familia', 'x_genero', 'x_especie'
-        next if ancestros_hash.present?  # Para ya no volver a entrar
-
-        # Linea de la muerte!, saca todos los ancestros obligatorios de todos los taxones coincidentes, sin repetir y sin ser el mismo id que su ancestry (asi esta en la base). Y sin consultar a la base aun
-        ancestros_ids = taxones_query_orig.map{|r| r.ancestry_ascendente_obligatorio.split(",").reject{|c| c.empty? } }.flatten.uniq
-        self.ancestros_hash = {}  # Para acceder como hash de una forma sencilla
-        ancestros = Especie.includes(:categoria_taxonomica).where(id: ancestros_ids)
-
-        ancestros.each do |ancestro|
-          self.ancestros_hash[ancestro.id] = { nombre_cientifico: ancestro.nombre_cientifico, categoria: ancestro.categoria_taxonomica.nombre_categoria_taxonomica }
-        end  
-      else
-        next
-      end  # End switch
-    end  # End each cols
-
   end
 
   # Metodo que comparten las listas y para exportar en excel
+  private def categorias_para_asignacion
+    @categorias_preparadas || self.class.columnas_categorias
+  end
+
   def asigna_datos
     return unless taxon.present?
     self.tabla_catalogos = false
@@ -453,15 +555,12 @@ end
 
       case col
       when 'x_idcat'
-        self.taxon.x_idcat = taxon.scat.catalogo_id
+        self.taxon.x_idcat = taxon.scat&.catalogo_id
       when 'x_snib_id'
-        if proveedor = taxon.proveedor
-          self.taxon.x_snib_id = proveedor.snib_id
-        end
+        # Compatibilidad con el identificador actual del Geoportal.
+        self.taxon.x_snib_id = taxon.scat&.catalogo_id
       when 'x_snib_reino'
-        if proveedor = taxon.proveedor
-          self.taxon.x_snib_reino = proveedor.snib_reino
-        end
+        self.taxon.x_snib_reino = reino_para_taxon(taxon)
       when 'x_naturalista_id'
         if proveedor = taxon.proveedor
           self.taxon.x_naturalista_id = proveedor.naturalista_id
@@ -612,7 +711,7 @@ end
       when 'x_url_ev'
         self.taxon.x_url_ev = "#{CONFIG.site_url}especies/#{taxon.id}-#{taxon.nombre_cientifico.estandariza}"
       when 'x_num_reg'
-        self.taxon.x_num_reg = hash_especies[taxon.scat.catalogo_id]
+        self.taxon.x_num_reg = hash_especies&.[](taxon.scat&.catalogo_id)
       when 'x_reino', 'x_division', 'x_phylum', 'x_clase', 'x_orden', 'x_familia', 'x_genero', 'x_especie'
         next if taxa_superior
 
@@ -645,7 +744,7 @@ end
             begin
               x_categoria = 'x_' << ancestros_hash[ancestro][:categoria].estandariza
               # Asigna la categoria taxonomica de acuerdo al ancestro
-              next unless self.class.columnas_categorias.include?(x_categoria)
+              next unless categorias_para_asignacion.include?(x_categoria)
               self.taxon.public_send("#{x_categoria}=", ancestros_hash[ancestro][:nombre_cientifico])
             rescue
               next
@@ -661,7 +760,7 @@ end
 
   def nombres_columnas(web = false)
     cabecera = []
-    columnas.split(',').each do |col|
+    columnas.to_s.split(',').each do |col|
       cabecera << I18n.t("listas_columnas.generales.#{col}", default: I18n.t("listas_columnas.categorias.#{col}"))
     end
     web ? cabecera.join(',') : cabecera

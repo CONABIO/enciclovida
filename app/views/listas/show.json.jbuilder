@@ -1,1 +1,6 @@
-json.extract! @lista, :created_at, :updated_at
+json.extract! @lista,
+              :id,
+              :nombre_lista,
+              :columnas,
+              :created_at,
+              :updated_at

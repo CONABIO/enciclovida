@@ -24,18 +24,13 @@
   <% @listas.each do |lista| %>
       <tr>
         <td>
-          <%= accionesEnlaces(lista, 'listas', true).html_safe %>
+          <%= acciones_lista(lista, vista: :index) %>
         </td>
         <td width="20%"><%= truncate(lista.nombre_lista, :length => 50) %></td>
         <td width="20%"><%= truncate lista.nombres_columnas(true), :length => 100 %></td>
-        <% begin %>
-            <% Especie.find(lista.cadena_especies.split(',').first(6)).each do |taxon| %>
-                <% @taxones+= "#{taxon.nombre_cientifico}, " %>
-            <% end %>
-        <% rescue %>
-            <%= @taxones = '' %>
-        <% end %>
-        <td width="40%"><%= truncate @taxones[0..-3], :length => 150  %></td>
+        <td width="40%">
+          <%= truncate(@taxones_por_lista.fetch(lista.id, ''), length: 150) %>
+        </td>
         <td width="10%"><%= lista.created_at %></td>
         <td width="10%"><%= lista.updated_at %></td>
       </tr>
@@ -56,7 +51,7 @@
 <br>
 
 <div class="enlaces_acciones">
-  <%= link_to image_tag('app/32x32/add_page.png'), new_lista_url %>
+  <%= link_to 'Nueva lista', new_lista_path, class: 'btn btn-primary' %>
 </div>
 
 <br><br>

@@ -1,4 +1,39 @@
 module ListasHelper
+
+  # Acciones disponibles para una lista personal.
+  def acciones_lista(lista, vista: :index)
+    enlaces = []
+
+    case vista
+    when :index
+      enlaces << link_to('Ver', lista_path(lista))
+      enlaces << link_to('Editar', edit_lista_path(lista))
+      enlaces << link_to('Descargar CSV', lista_path(lista, format: :csv))
+    when :show
+      enlaces << link_to('Editar', edit_lista_path(lista))
+      enlaces << link_to('Descargar CSV', lista_path(lista, format: :csv))
+      enlaces << link_to('Nueva lista', new_lista_path)
+    when :edit
+      enlaces << link_to('Ver', lista_path(lista))
+      enlaces << link_to('Nueva lista', new_lista_path)
+    else
+      raise ArgumentError, 'Vista de lista no permitida'
+    end
+
+    enlaces << button_to(
+      'Eliminar',
+      lista_path(lista),
+      method: :delete,
+      class: 'btn btn-danger btn-sm',
+      form: { class: 'd-inline-block' },
+      data: { confirm: 'Estas seguro de eliminar esta lista?' }
+    )
+
+    enlaces << link_to('Mis listas', listas_path) unless vista == :index
+
+    safe_join(enlaces, ' | ')
+  end
+
   def despliegaLista(lista, params = {})
     columnas = Lista.valida_columnas!(lista.columnas.to_s.split(','))
     cabecera = lista.nombres_columnas(true)
@@ -7,7 +42,7 @@ module ListasHelper
 
     elementos = lista.taxones.map do |taxon|
       valores = columnas.map do |columna|
-        ERB::Util.html_escape(taxon.public_send(columna).to_s)
+        ERB::Util.html_escape(lista.valor_columna(taxon, columna).to_s)
       end
 
       content_tag(:li, safe_join(valores, ' <b>,</b> '.html_safe))

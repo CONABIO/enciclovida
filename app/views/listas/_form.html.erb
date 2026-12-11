@@ -1,4 +1,9 @@
-<%= form_for(@lista) do |f| %>
+<%= form_for(
+  @lista,
+  as: :lista,
+  url: @lista.new_record? ? listas_path : lista_path(@lista),
+  method: @lista.new_record? ? :post : :patch
+) do |f| %>
 
     <table width="1000" id="tabla_form"><tr>
       <td width="40%" valign="top">
@@ -15,7 +20,7 @@
               </div>
           <% else %>
               <div class="field">
-                <%= checkboxColumnas(@lista.columnas.split(',')) %>
+                <%= checkboxColumnas(@lista.columnas.to_s.split(',')) %>
               </div>
           <% end %>
         </fieldset>
