@@ -8,6 +8,8 @@ class Geoportal::Snib < GeoportalAbs
   COLECCION_NATURALISTA = [5]
   COLECCION_SNIB = [1,2,3,4]
 
+  COLUMNAS_REGION = %w[entid munid anpid ecorid].freeze
+
   # Regresa todas las especies que coincidan con el tipo de region y id seleccionado
   def especies
     tipo_region_a_llave_foranea
@@ -67,7 +69,7 @@ class Geoportal::Snib < GeoportalAbs
 
       if infraespecies.include?(t.categoria_taxonomica.nombre_categoria_taxonomica)
         next unless especie = Especie.joins(:categoria_taxonomica).where(id: t.ancestry_ascendente_obligatorio.split(',').reject { |c| c.empty? }).
-        where("#{CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)}='especie'").first
+        where(CategoriaTaxonomica.arel_table[CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)].eq('especie')).first
         especie = especie.dame_taxon_valido
       else
         next if t.estatus == 2
@@ -84,6 +86,14 @@ class Geoportal::Snib < GeoportalAbs
 
   # Guarda el archivo debajo de geodata para un posterior uso, se puede consumir al vuelo a la hora de generarlos
   def guarda_registros
+    unless %w[snib naturalista].include?(params[:coleccion])
+      return self.resp = { estatus: false, msg: 'Opción inválida del tipo de registro' }
+    end
+
+    unless %w[json kml kmz mapa-app].include?(params[:formato])
+      return self.resp = { estatus: false, msg: 'No tiene el formato correcto de descarga' }
+    end
+
     valida_registros
     return resp unless resp[:estatus]
     equivalencias = { 'naturalista' => { tipo_coleccion: COLECCION_NATURALISTA, archivo: 'observaciones-naturalista-' }, 'snib' => { tipo_coleccion: COLECCION_SNIB, archivo: 'ejemplares-snib-' }}
@@ -111,9 +121,7 @@ class Geoportal::Snib < GeoportalAbs
         # Si el archivo existe entonces ya no se consulta a la base ni se crea
         unless File.exist?(ruta_archivo)
           self.registros = Geoportal::Snib.where(idnombrecatvalido: params[:catalogo_id], tipocoleccion: tipo_coleccion)
-          archivo = File.new(ruta_archivo, 'w+')
-          archivo.puts registros.to_json
-          archivo.close
+          escribe_geodato(ruta_archivo, registros.to_json)
         end
         
         self.resp = { estatus: true, ruta_archivo: ruta_archivo }
@@ -125,10 +133,8 @@ class Geoportal::Snib < GeoportalAbs
         # Si el archivo existe entonces ya no se consulta a la base ni se crea
         unless File.exist?(ruta_archivo)
           self.registros = Geoportal::Snib.where(idnombrecatvalido: params[:catalogo_id], tipocoleccion: tipo_coleccion)
-          archivo = File.new(ruta_archivo, 'w+')
           to_kml
-          archivo.puts kml
-          archivo.close
+          escribe_geodato(ruta_archivo, kml)
         end
         
         self.resp = { estatus: true, ruta_archivo: ruta_archivo }
@@ -142,10 +148,8 @@ class Geoportal::Snib < GeoportalAbs
           ruta_kml = ruta_geodatos(carpeta, nombre, 'kml')
           unless File.exist?(ruta_kml)
             self.registros = Geoportal::Snib.where(idnombrecatvalido: params[:catalogo_id], tipocoleccion: tipo_coleccion)
-            archivo = File.new(ruta_kml, 'w+')
             to_kml
-            archivo.puts kml
-            archivo.close
+            escribe_geodato(ruta_kml, kml)
           end
           kmz(ruta_archivo.delete_suffix(".kmz"))
         end
@@ -188,9 +192,9 @@ class Geoportal::Snib < GeoportalAbs
     resultados = Geoportal::Snib.select('idnombrecatvalido, COUNT(*) AS nregistros').group(:idnombrecatvalido).order('nregistros DESC')
     
     if campo_tipo_region.present? && params[:region_id].present?
-      resultados = resultados.where("#{campo_tipo_region} = ?", params[:region_id])
+      resultados = resultados.where(columna_region_segura.eq(params[:region_id]))
     elsif campo_tipo_region.present?  # Cuando es el conteo general por alguna division politica
-      resultados = resultados.where("#{campo_tipo_region} IS NOT NULL") 
+      resultados = resultados.where(columna_region_segura.not_eq(nil))
     end
 
     if resultados.length > 0
@@ -205,9 +209,9 @@ class Geoportal::Snib < GeoportalAbs
     resultados = Geoportal::Snib.select(:id, :latitud, :longitud, :tipocoleccion).where(idnombrecatvalido: params[:catalogo_id])
 
     if campo_tipo_region.present? && params[:region_id].present?
-      resultados = resultados.where("#{campo_tipo_region} = ?", params[:region_id])
+      resultados = resultados.where(columna_region_segura.eq(params[:region_id]))
     elsif campo_tipo_region.present?  # Cuando son los registros de alguna division politica en particular
-      resultados = resultados.where("#{campo_tipo_region} IS NOT NULL") 
+      resultados = resultados.where(columna_region_segura.not_eq(nil))
     end
 
     return { estatus: false, msg: 'Sin resultados' } unless resultados.any?
@@ -222,6 +226,14 @@ class Geoportal::Snib < GeoportalAbs
   end
   
   # Regresa la llave foranea dependiendo el tipo de region
+  def columna_region_segura
+    unless COLUMNAS_REGION.include?(campo_tipo_region)
+      raise ArgumentError, 'Columna regional invalida'
+    end
+
+    Geoportal::Snib.arel_table[campo_tipo_region]
+  end
+
   def tipo_region_a_llave_foranea
     case params[:tipo_region]
     when 'estado'
@@ -255,17 +267,70 @@ class Geoportal::Snib < GeoportalAbs
       raise ArgumentError, 'Identificador de taxon invalido'
     end
 
-    base = Rails.root.join('public', 'geodatos')
-    FileUtils.mkdir_p(base, mode: 0755)
+    taxon_id = Integer(id, 10)
 
-    carpeta = base.realpath.join(id)
+    public_dir = Rails.root.join('public').realpath
+    base = public_dir.join('geodatos')
 
-    if carpeta.symlink?
+    asegura_directorio_geografico(base)
+
+    carpeta = base.realpath.join(taxon_id.to_s)
+
+    asegura_directorio_geografico(carpeta)
+
+    unless carpeta.realpath.parent == base.realpath
+      raise ArgumentError, 'Directorio fuera de geodatos'
+    end
+
+    carpeta
+  end
+
+  def asegura_directorio_geografico(ruta)
+    begin
+      Dir.mkdir(ruta, 0755)
+    rescue Errno::EEXIST
+      # El directorio puede existir por una solicitud anterior.
+    end
+
+    estado = ruta.lstat
+
+    unless estado.directory? && !estado.symlink?
       raise ArgumentError, 'Directorio geografico invalido'
     end
 
-    FileUtils.mkdir_p(carpeta, mode: 0755)
-    carpeta
+    ruta
+  end
+
+  def escribe_geodato(ruta, contenido)
+    publica_geodato(ruta) do |archivo|
+      archivo.puts contenido
+    end
+  end
+
+  def publica_geodato(ruta)
+    require 'tempfile'
+
+    Tempfile.create(['.geodato-', '.tmp'], File.dirname(ruta)) do |archivo|
+      archivo.binmode
+
+      yield archivo
+
+      archivo.flush
+      archivo.chmod(0644)
+      archivo.fsync
+
+      begin
+        File.link(archivo.path, ruta)
+      rescue Errno::EEXIST
+        estado = File.lstat(ruta)
+
+        unless estado.file? && !estado.symlink?
+          raise ArgumentError, 'Archivo geografico invalido'
+        end
+      end
+    end
+
+    ruta
   end
 
   def ruta_geodatos(carpeta, nombre, formato)
@@ -289,10 +354,50 @@ class Geoportal::Snib < GeoportalAbs
   end
 
   # REVISADO: Transforma los ejemplares del SNIB a kml
+  def texto_kml(valor)
+    require 'cgi'
+
+    texto = valor.to_s.encode(
+      'UTF-8',
+      invalid: :replace,
+      undef: :replace,
+      replace: ''
+    )
+
+    texto = texto.gsub(
+      /[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/,
+      ''
+    )
+
+    CGI.escapeHTML(texto)
+  end
+
+  def url_kml_segura(valor, permitir_sin_esquema: false)
+    require 'uri'
+
+    url = valor.to_s.strip
+    return nil if url.empty?
+    return nil if url.match?(/[\x00-\x20\x7F\\]/)
+
+    if permitir_sin_esquema && !url.match?(/\A[a-z][a-z0-9+.-]*:/i)
+      return nil if url.start_with?('/')
+      url = "http://#{url}"
+    end
+
+    uri = URI.parse(url)
+
+    return nil unless uri.is_a?(URI::HTTP)
+    return nil unless uri.host.present?
+    return nil if uri.userinfo.present?
+
+    uri.to_s
+  rescue URI::InvalidURIError, ArgumentError
+    nil
+  end
+
   def to_kml
-    h = HTMLEntities.new  # Para codificar el html y no marque error en el KML
-    nombre_cientifico = h.encode(params[:taxon].nombre_cientifico)
-    nombre_comun = h.encode(params[:taxon].nom_com_prin(true))
+    nombre_cientifico = texto_kml(params[:taxon].nombre_cientifico)
+    nombre_comun = texto_kml(params[:taxon].nom_com_prin(true))
     nombre = nombre_comun.present? ? "<b>#{nombre_comun}</b> <i>(#{nombre_cientifico})</i>" : "<i><b>#{nombre_cientifico}</b></i>"
 
     self.kml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
@@ -312,35 +417,41 @@ class Geoportal::Snib < GeoportalAbs
       self.kml << "<![CDATA[\n"
       self.kml << "<div>\n"
       self.kml << "<h4>\n"
-      self.kml << "<a href=\"#{CONFIG.enciclovida_url}/especies/#{params[:taxon].id}\">#{nombre}</a>\n"
+      self.kml << "<a href=\"#{texto_kml("#{CONFIG.enciclovida_url}/especies/#{params[:taxon].id}")}\">#{nombre}</a>\n"
       self.kml << "</h4>\n"
       self.kml << "<dl>\n"
 
-      self.kml << "<dt>Localidad</dt> <dd>#{registro.localidad}</dd>\n"
-      self.kml << "<dt>Municipio</dt> <dd>#{registro.municipiomapa}</dd>\n"
-      self.kml << "<dt>Estado</dt> <dd>#{registro.estadomapa}</dd>\n"
-      self.kml << "<dt>País</dt> <dd>#{registro.paismapa}</dd>\n"
-      self.kml << "<dt>Fecha</dt> <dd>#{registro.fechacolecta}</dd>\n"
-      self.kml << "<dt>Nombre del colector</dt> <dd>#{registro.colector}</dd>\n"
-      self.kml << "<dt>Colección</dt> <dd>#{registro.coleccion}</dd>\n"
-      self.kml << "<dt>Institución</dt> <dd>#{registro.institucion}</dd>\n"
-      self.kml << "<dt>País de la colección</dt> <dd>#{registro.paiscoleccion}</dd>\n"
+      self.kml << "<dt>Localidad</dt> <dd>#{texto_kml(registro.localidad)}</dd>\n"
+      self.kml << "<dt>Municipio</dt> <dd>#{texto_kml(registro.municipiomapa)}</dd>\n"
+      self.kml << "<dt>Estado</dt> <dd>#{texto_kml(registro.estadomapa)}</dd>\n"
+      self.kml << "<dt>País</dt> <dd>#{texto_kml(registro.paismapa)}</dd>\n"
+      self.kml << "<dt>Fecha</dt> <dd>#{texto_kml(registro.fechacolecta)}</dd>\n"
+      self.kml << "<dt>Nombre del colector</dt> <dd>#{texto_kml(registro.colector)}</dd>\n"
+      self.kml << "<dt>Colección</dt> <dd>#{texto_kml(registro.coleccion)}</dd>\n"
+      self.kml << "<dt>Institución</dt> <dd>#{texto_kml(registro.institucion)}</dd>\n"
+      self.kml << "<dt>País de la colección</dt> <dd>#{texto_kml(registro.paiscoleccion)}</dd>\n"
 
-      if registro.proyecto.present? && registro.urlproyecto.present?
-        self.kml << "<dt>Proyecto:</dt> <dd><a href=\"#{registro.urlproyecto}\">#{registro.proyecto}</a></dd>\n"
+      url_proyecto = url_kml_segura(registro.urlproyecto)
+
+      if registro.proyecto.present? && url_proyecto.present?
+        self.kml << "<dt>Proyecto:</dt> <dd><a href=\"#{texto_kml(url_proyecto)}\">#{texto_kml(registro.proyecto)}</a></dd>\n"
       else
-        self.kml << "<dt>Proyecto:</dt> <dd>#{registro.proyecto}</dd>\n"
+        self.kml << "<dt>Proyecto:</dt> <dd>#{texto_kml(registro.proyecto)}</dd>\n"
       end
 
       self.kml << "</dl>\n"
 
-      self.kml << "<span><text>Más información: </text><a href=\"http://#{registro.urlejemplar}\">consultar</a></span>\n"
+      url_ejemplar = url_kml_segura(registro.urlejemplar, permitir_sin_esquema: true)
+
+      if url_ejemplar
+        self.kml << "<span><text>Más información: </text><a href=\"#{texto_kml(url_ejemplar)}\">consultar</a></span>\n"
+      end
 
       self.kml << "</div>\n"
       self.kml << "]]>\n"
       self.kml << "</description>\n"
       self.kml << '<styleUrl>#normalPlacemark</styleUrl>'
-      self.kml << "<Point>\n<coordinates>\n#{registro.longitud},#{registro.latitud}\n</coordinates>\n</Point>\n"
+      self.kml << "<Point>\n<coordinates>\n#{texto_kml(registro.longitud)},#{texto_kml(registro.latitud)}\n</coordinates>\n</Point>\n"
       self.kml << "</Placemark>\n"
     end
 
@@ -349,10 +460,24 @@ class Geoportal::Snib < GeoportalAbs
   end
 
   # REVISADO: Comprime el kml a kmz
- def kmz(ruta)
+  def kmz(ruta)
+    archivo_kml = "#{ruta}.kml"
     archivo_kmz = "#{ruta}.kmz"
-    Zip::File.open(archivo_kmz, create: true) do |zipfile|
-      zipfile.add(File.basename("#{ruta}.kml"), "#{ruta}.kml")
+
+    publica_geodato(archivo_kmz) do |archivo|
+      File.open(archivo_kml, File::RDONLY | File::NOFOLLOW) do |origen|
+        unless origen.stat.file?
+          raise ArgumentError, 'Archivo KML invalido'
+        end
+
+        Zip::OutputStream.write_buffer(archivo) do |zip|
+          zip.put_next_entry(File.basename(archivo_kml))
+
+          while (bloque = origen.read(64 * 1024))
+            zip.write(bloque)
+          end
+        end
+      end
     end
   end
 end
