@@ -22,7 +22,18 @@ class Validacion
       return
     end
 
-    taxones = Especie.solo_publicos.where("LOWER(#{Especie.attribute_alias(:nombre_cientifico)}) = ?", nombre_cientifico.limpia.downcase).order(estatus: :desc)
+    columna = Especie.arel_table[
+      Especie.attribute_alias(:nombre_cientifico)
+    ]
+
+    nombre_normalizado = Arel::Nodes::NamedFunction.new(
+      'LOWER',
+      [columna]
+    )
+
+    taxones = Especie.solo_publicos.where(
+      nombre_normalizado.eq(nombre_cientifico.limpia.downcase)
+    ).order(estatus: :desc)
 
     if taxones.length == 1  # Caso mas sencillo, coincide al 100 y solo es uno
       Rails.logger.debug "Coincidio busqueda exacta"
@@ -53,14 +64,20 @@ class Validacion
     else
       Rails.logger.debug "Tratando de encontrar concidencias con la base, separando el nombre"
       # Parte de expresiones regulares a ver si encuentra alguna coincidencia
-      nombres = I18n.transliterate(nombre_cientifico.limpia.limpiar.limpia_sql.downcase).split(' ')
+      nombres = I18n.transliterate(
+        nombre_cientifico.limpia.limpiar.downcase
+      ).split(' ')
+
+      nombres_sql = nombres.map do |nombre|
+        Especie.sanitize_sql_like(nombre, '!')
+      end
 
       taxones = if nombres.length == 2  # Especie
-                  Especie.solo_publicos.where("LOWER(#{Especie.attribute_alias(:nombre_cientifico)}) LIKE ?", "#{nombres[0]} % #{nombres[1]}")
+                  Especie.solo_publicos.where(nombre_normalizado.matches("#{nombres_sql[0]} % #{nombres_sql[1]}", '!'))
                 elsif nombres.length == 3  # Infraespecie
-                  Especie.solo_publicos.where("LOWER(#{Especie.attribute_alias(:nombre_cientifico)}) LIKE ?", "#{nombres[0]}%#{nombres[1]}%#{nombres[2]}")
+                  Especie.solo_publicos.where(nombre_normalizado.matches("#{nombres_sql[0]}%#{nombres_sql[1]}%#{nombres_sql[2]}", '!'))
                 elsif nombres.length == 1 # Genero o superior
-                  Especie.solo_publicos.where("LOWER(#{Especie.attribute_alias(:nombre_cientifico)}) LIKE ?", "#{nombres[0]}")
+                  Especie.solo_publicos.where(nombre_normalizado.matches("#{nombres_sql[0]}", '!'))
                 end
 
       if taxones.present? && taxones.length == 1  # Caso mas sencillo
