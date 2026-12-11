@@ -1,9 +1,15 @@
 class ExportarListaJob < ApplicationJob
   queue_as :descargar_taxa
+  self.log_arguments = false
 
   def perform(lista_id, formato, opciones = {})
     lista = Lista.find(lista_id)
     opciones = opciones.deep_symbolize_keys
+
+    if opciones[:region] && opciones[:hash_especies].is_a?(Hash)
+      opciones[:hash_especies] =
+        opciones[:hash_especies].stringify_keys
+    end
 
     resultado = case formato.to_s
                 when "xlsx"

@@ -3,7 +3,41 @@ class BusquedaRegion < Busqueda
   attr_accessor :resp, :num_ejemplares
 
   ESPECIES_POR_PAGINA = 12.freeze
+  MAX_ESPECIES_GUIA = 200
   ESPECIES_POR_PAGINA_API = [50, 100, 200]
+
+  FILTROS_URL_PUBLICA = %w[
+    tipo_region region_id especie_id nombre
+    pagina por_pagina grupo dist edo_cons
+    prior ambiente uso forma
+  ].freeze
+
+  def self.url_publica(filtros)
+    filtros = filtros.stringify_keys.slice(*FILTROS_URL_PUBLICA)
+
+    uri = URI.parse(CONFIG.site_url.to_s)
+
+    unless %w[http https].include?(uri.scheme) && uri.host.present?
+      raise ArgumentError, "URL base de EncicloVida invalida"
+    end
+
+    uri.path = uri.path.to_s.sub(%r{/+\z}, '') +
+               '/explora-por-region'
+    uri.query = filtros.to_query.presence
+    uri.fragment = nil
+    uri.userinfo = nil
+
+    uri.to_s
+  end
+
+  def self.limpia_url_publica(url)
+    uri = URI.parse(url.to_s)
+    filtros = Rack::Utils.parse_nested_query(uri.query.to_s)
+
+    url_publica(filtros)
+  rescue URI::InvalidURIError, ArgumentError
+    url_publica({})
+  end
 
   def initialize
     self.taxones = []
@@ -17,6 +51,7 @@ class BusquedaRegion < Busqueda
     return unless resp[:estatus]
     especies_filtros
     especies_por_pagina
+    return unless resp[:estatus]
     asocia_informacion_taxon
 
     self.resp[:taxones] = taxones
@@ -26,10 +61,10 @@ class BusquedaRegion < Busqueda
 
     # Para desplegar las flechas de siguiente o anterior
     if totales > 0
-      if totales > ESPECIES_POR_PAGINA*params[:pagina].to_i
+      if totales > por_pagina * pagina
         self.resp['carga-siguientes-especies'] = true
       end  
-      if params[:pagina].to_i > 1
+      if pagina > 1
         self.resp['carga-anteriores-especies'] = true
       end  
     end
@@ -45,52 +80,126 @@ class BusquedaRegion < Busqueda
 
   # Manda a llamar al modelo lista para la descarga
   def descarga_taxa_excel
-    unless Usuario::CORREO_REGEX.match(params[:correo])
-      self.resp = resp.merge({ estatus: false, msg: 'Favor de verificar el correo' })
-      return
-    end
+    correo = params[:correo]
 
-    especies_por_region
-    return unless resp[:estatus]
-    especies_filtros
-    especies_por_pagina(especies_excel: true)  # Para que regrese todas las especies que coincidieron
-    
-    unless resp[:estatus] && totales > 0
-      self.resp = resp.merge({ estatus: false, msg: 'Error en la consulta. Favor de verificar tus filtros' })
-      return
-    end
-
-    lista = Lista.new
-    lista.columnas = params[:f_desc].join(',')
-    lista.formato = 'xlsx'
-    lista.cadena_especies = original_url
-    lista.usuario_id = 0  # Quiere decir que es una descarga, la guardo en lista para tener un control y poder correr delayed_job
-    # El nombre de la lista es cuando la solicito? y el correo
-    lista.nombre_lista = Time.now.strftime("%Y-%m-%d_%H-%M-%S-%L") + "_taxa_EncicloVida|#{params[:correo]}"
-
-    url_limpia = original_url.gsub('/especies.xlsx?','?')
-    if lista.save
-      ExportarListaJob.perform_later( lista.id, "xlsx", { region: true, correo: params[:correo], original_url: url_limpia, hash_especies: resp[:resultados] })
-    end
-
-    self.resp[:resultados] = nil
-    self.resp.merge({ estatus: true, msg: nil })
-  end
-
-  # Para descargar la informacion de la guia
-  def descarga_taxa_pdf
-    unless Usuario::CORREO_REGEX.match(params[:correo])
+    unless correo.is_a?(String) &&
+           correo.length <= 254 &&
+           Usuario::CORREO_REGEX.match?(correo)
       return self.resp = {
         estatus: false,
         msg: 'Favor de verificar el correo'
       }
     end
 
+    columnas = params[:f_desc]
+
+    unless columnas.is_a?(Array) &&
+           columnas.any? &&
+           columnas.all? { |col| col.is_a?(String) }
+      return self.resp = {
+        estatus: false,
+        msg: 'Favor de seleccionar columnas validas'
+      }
+    end
+
+    begin
+      columnas = Lista.valida_columnas_excel!(columnas)
+    rescue ArgumentError
+      return self.resp = {
+        estatus: false,
+        msg: 'Se seleccionaron columnas no permitidas'
+      }
+    end
+
+    especies_por_region
+    return unless resp[:estatus]
+
+    especies_filtros
+    especies_por_pagina(especies_excel: true)
+
+    unless resp[:estatus] && totales > 0
+      return self.resp = resp.merge(
+        estatus: false,
+        msg: 'Error en la consulta. Favor de verificar tus filtros'
+      )
+    end
+
+    lista = Lista.new
+    lista.columnas = columnas.join(',')
+    lista.formato = 'xlsx'
+    lista.cadena_especies = original_url
+    lista.usuario_id = 0
+    lista.nombre_lista =
+      Time.current.strftime("%Y-%m-%d_%H-%M-%S-%L") +
+      "_#{SecureRandom.hex(8)}_taxa_EncicloVida"
+
+    unless lista.save
+      return self.resp = {
+        estatus: false,
+        msg: 'No se pudo guardar la solicitud de descarga'
+      }
+    end
+
+    url_limpia = self.class.limpia_url_publica(original_url)
+
+    job = ExportarListaJob.perform_later(
+      lista.id,
+      "xlsx",
+      {
+        region: true,
+        correo: correo,
+        original_url: url_limpia,
+        hash_especies: resp[:resultados]
+      }
+    )
+
+    unless job && job.successfully_enqueued?
+      Rails.logger.warn(
+        "Exportacion regional no encolada: lista_id=#{lista.id}, formato=#{lista.formato}"
+      )
+
+      return self.resp = {
+        estatus: false,
+        msg: 'No se pudo encolar la descarga'
+      }
+    end
+
+    self.resp = resp.merge(
+      resultados: nil,
+      estatus: true,
+      msg: nil
+    )
+  rescue ActiveJob::EnqueueError, SolidQueue::Job::EnqueueError => e
+    Rails.logger.error("Error al encolar Excel: lista_id=#{lista&.id}, error=#{e.class}")
+
+    self.resp = {
+      estatus: false,
+      msg: 'No se pudo encolar la descarga'
+    }
+  end
+
+  # Para descargar la informacion de la guia
+  def descarga_taxa_pdf
+    correo = params[:correo]
+
+    unless correo.is_a?(String) &&
+           correo.length <= 254 &&
+           Usuario::CORREO_REGEX.match?(correo)
+      return self.resp = {
+        estatus: false,
+        msg: 'Favor de verificar el correo'
+      }
+    end
+
+    return resp unless prepara_especies_guia
+
     lista = Lista.new
     lista.formato = 'pdf'
     lista.cadena_especies = original_url
     lista.usuario_id = 0
-    lista.nombre_lista = Time.current.strftime("%Y-%m-%d_%H-%M-%S-%L") + "_guia_EncicloVida"
+    lista.nombre_lista =
+      Time.current.strftime("%Y-%m-%d_%H-%M-%S-%L") +
+      "_#{SecureRandom.hex(8)}_guia_EncicloVida"
 
     unless lista.save
       return self.resp = {
@@ -104,11 +213,16 @@ class BusquedaRegion < Busqueda
       "pdf",
       {
         fecha: Time.current.strftime("%Y-%m-%d"),
-        original_url: original_url
+        correo: correo,
+        original_url: self.class.limpia_url_publica(original_url)
       }
     )
 
     unless job && job.successfully_enqueued?
+      Rails.logger.warn(
+        "Exportacion regional no encolada: lista_id=#{lista.id}, formato=#{lista.formato}"
+      )
+
       return self.resp = {
         estatus: false,
         msg: 'No se pudo encolar la generación de la guía'
@@ -117,7 +231,7 @@ class BusquedaRegion < Busqueda
 
     self.resp = (resp || {}).merge(estatus: true, msg: nil)
   rescue ActiveJob::EnqueueError, SolidQueue::Job::EnqueueError => e
-    Rails.logger.error("Error al encolar guía: #{e.class}")
+    Rails.logger.error("Error al encolar guía: lista_id=#{lista&.id}, error=#{e.class}")
 
     self.resp = {
       estatus: false,
@@ -126,10 +240,7 @@ class BusquedaRegion < Busqueda
   end
 
   def informacion_descarga_guia
-    especies_por_region
-    return unless resp[:estatus]
-    especies_filtros
-    especies_por_pagina(especies_guia: true)
+    return resp unless prepara_especies_guia
     asocia_informacion_taxon(especies_guia: true)
 
     self.resp[:taxones] = taxones
@@ -154,9 +265,47 @@ class BusquedaRegion < Busqueda
   private
 
   # REVISADO: Regresa los resultados de la busqueda avanzada
+  def prepara_especies_guia
+    valida_descarga_guia
+    return false unless resp[:estatus]
+
+    if params[:tipo_region].present? &&
+       !%w[estado municipio anp].include?(params[:tipo_region])
+      self.resp = {
+        estatus: false,
+        msg: 'Tipo de region no permitido para guias'
+      }
+      return false
+    end
+
+    especies_por_region
+    return false unless resp[:estatus]
+
+    especies_filtros
+    especies_por_pagina(especies_guia: true)
+    return false unless resp[:estatus]
+
+    unless totales.between?(1, MAX_ESPECIES_GUIA)
+      self.resp = {
+        estatus: false,
+        msg: 'La guia debe contener entre 1 y 200 especies'
+      }
+      return false
+    end
+
+    true
+  end
+
   def especies_filtros
     return unless tiene_filtros?
-    self.taxones = Especie.select(:id).select("#{Scat.attribute_alias(:catalogo_id)} AS catalogo_id").joins(:scat).distinct
+    catalogo_id = Scat.arel_table[
+      Scat.attribute_alias(:catalogo_id)
+    ]
+
+    self.taxones = Especie
+      .select(:id, catalogo_id.as('catalogo_id'))
+      .joins(:scat)
+      .distinct
     por_especie_id
     por_nombre
     #estatus
@@ -174,25 +323,48 @@ class BusquedaRegion < Busqueda
   # Por si escribio un nombre pero no lo selecciono de la lista de redis
   def por_nombre
     return unless (params[:nombre].present? && params[:especie_id].blank?)
-    self.taxones = taxones.caso_nombre_comun_y_cientifico(params[:nombre].strip).left_joins(:nombres_comunes)
+    self.taxones = taxones.caso_nombre_comun_y_cientifico(params[:nombre].strip).left_joins(:adicional, :nombres_comunes)
   end
 
   # REVISADO: Saca los hijos de las categorias taxonomica que especifico , de acuerdo con el especie_id que escogio
   def por_especie_id
     return unless params[:especie_id].present?
-    begin
-      self.taxon = Especie.find(params[:especie_id])
-    rescue
+    valor = params[:especie_id]
+
+    unless (valor.is_a?(String) || valor.is_a?(Integer)) &&
+           valor.to_s.match?(/\A[0-9]+\z/) &&
+           valor.to_i.between?(1, 2_147_483_647)
+      self.taxon = nil
+      self.taxones = taxones.none
+      return
+    end
+
+    self.taxon = Especie.find_by(id: valor.to_i)
+
+    unless taxon
+      self.taxones = taxones.none
       return
     end
     
     if taxon.especie_o_inferior?  # Manda directo el taxon
-      self.taxones = taxones.where(id: params[:especie_id])
+      self.taxones = taxones.where(id: taxon.id)
     else  # Aplica el query para los descendientes
-      self.taxones = taxones.where("#{Especie.attribute_alias(:ancestry_ascendente_directo)} LIKE '%,#{taxon.id},%'")
+      ascendentes = Especie.arel_table[
+        Especie.attribute_alias(:ancestry_ascendente_directo)
+      ]
+
+      self.taxones = taxones.where(
+        ascendentes.matches("%,#{taxon.id},%")
+      )
 
       # Se limita la busqueda al rango de categorias taxonomicas de acuerdo al nivel
-      self.taxones = taxones.where("#{CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)} IN (?)", ["especie"]).joins(:categoria_taxonomica)
+      categoria = CategoriaTaxonomica.arel_table[
+        CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)
+      ]
+
+      self.taxones = taxones
+        .joins(:categoria_taxonomica)
+        .where(categoria.in(["especie"]))
     end
   end
 
@@ -200,7 +372,15 @@ class BusquedaRegion < Busqueda
   def asocia_informacion_taxon(opc={})
     self.taxones = []
     return unless (resp[:resultados].present? && resp[:resultados].any?)
-    especies = Especie.select_basico(["#{Scat.attribute_alias(:catalogo_id)} AS catalogo_id"]).joins(:categoria_taxonomica, :adicional, :scat).where("#{Scat.attribute_alias(:catalogo_id)} IN (?)", resp[:resultados].keys)
+    catalogo_id = Scat.arel_table[
+      Scat.attribute_alias(:catalogo_id)
+    ]
+
+    especies = Especie
+      .select_basico
+      .select(catalogo_id.as('catalogo_id'))
+      .joins(:categoria_taxonomica, :adicional, :scat)
+      .where(catalogo_id.in(resp[:resultados].keys))
 
     if opc[:especies_guia]
       especies = especies.includes(:catalogos, :tipos_distribuciones).order(ancestry_ascendente_directo: :desc)
@@ -223,14 +403,46 @@ class BusquedaRegion < Busqueda
 
   # Regresa true or false
   def tiene_filtros?
-    params[:especie_id].present? || params[:nombre].present? || (params[:grupo].present? && params[:grupo].any?) || (params[:dist].present? && params[:dist].any?) || (params[:edo_cons].present? && params[:edo_cons].any?) || (params[:uso].present? && params[:uso].any?) || (params[:ambiente].present? && params[:ambiente].present?) || (params[:forma].present? && params[:forma].present?)
+    return true if params[:especie_id].present? ||
+                   params[:nombre].present?
+
+    %i[grupo dist edo_cons prior uso ambiente forma].any? do |clave|
+      params[clave].present?
+    end
   end
 
   # Devuelve las especies de acuerdo al numero de pagina y por pagina definido
+  def entero_paginacion(valor)
+    return nil unless valor.is_a?(String) || valor.is_a?(Integer)
+    return nil unless valor.to_s.match?(/\A[0-9]{1,10}\z/)
+
+    valor.to_i
+  end
+
   def especies_por_pagina(opc={})
     return unless resp[:estatus]
-    self.por_pagina = (params[:por_pagina] || ESPECIES_POR_PAGINA).to_i
-    self.pagina = params[:pagina].present? ? params[:pagina].to_i : 1
+    valor_pagina = params[:pagina]
+    valor_limite = params[:por_pagina]
+
+    self.pagina = valor_pagina.nil? ? 1 :
+      entero_paginacion(valor_pagina)
+
+    self.por_pagina = valor_limite.nil? ? ESPECIES_POR_PAGINA :
+      entero_paginacion(valor_limite)
+
+    permitidos = [ESPECIES_POR_PAGINA, *ESPECIES_POR_PAGINA_API]
+
+    unless pagina&.between?(1, 10_000) &&
+           permitidos.include?(por_pagina)
+      self.totales = 0
+      self.num_ejemplares = 0
+      self.resp = {
+        estatus: false,
+        resultados: {},
+        msg: 'Parametros de paginacion invalidos'
+      }
+      return
+    end
     offset = (pagina-1)*por_pagina
     limit = (pagina*por_pagina)-1
 
@@ -248,7 +460,7 @@ class BusquedaRegion < Busqueda
       if opc[:especies_excel] || opc[:especies_guia]
         self.resp[:resultados] = idcats.to_h
       else
-        self.resp[:resultados] = idcats[offset..limit].to_h
+        self.resp[:resultados] = (idcats[offset..limit] || []).to_h
       end
     else
       self.resp[:resultados] = {}
@@ -257,38 +469,37 @@ class BusquedaRegion < Busqueda
 
   # Establece el titulo de acuerdo a la seleccion
   def titulo_guia
-    titulo = []
-    tipo_region = ""
+    titulo = ["Guía de especies", "A nivel nacional"]
 
     if params[:especie_id].present?
-      t = Especie.find(params[:especie_id])
-      a = t.adicional
-      
-      if a.nombre_comun_principal.present?
-        titulo[0] = "Guía de #{a.nombre_comun_principal}"
-      else
-        titulo[0] = "Guía de #{t.nombre_cientifico}"
-      end
-    else  # Cuando no selecciono una especie
-      titulo[0] = "Guía de especies"
+      especie = Especie.find(params[:especie_id])
+
+      nombre = especie.adicional&.nombre_comun_principal.presence ||
+               especie.nombre_cientifico
+
+      titulo[0] = "Guía de #{nombre}"
     end
 
     if params[:tipo_region].present? && params[:region_id].present?
-      case params[:tipo_region]
-        when "anp"
-          tipo_region = "ANP "
-        when "municipio"
-          tipo_region = "Municipio "
-        when "estado" 
-          "Estado "
+      regiones = {
+        "anp" => [Geoportal::Anp, "ANP"],
+        "municipio" => [Geoportal::Municipio, "Municipio"],
+        "estado" => [Geoportal::Estado, "Estado"]
+      }
+
+      configuracion = regiones[params[:tipo_region]]
+
+      unless configuracion
+        raise ArgumentError, "Tipo de region no permitido"
       end
 
-      region = "geoportal/#{params[:tipo_region]}".camelize.constantize.campos_min.find(params[:region_id])
-      titulo[1] = "#{tipo_region} #{region.nombre_publico}"
-    else
-      titulo[1] = "A nivel nacional"
+      modelo, prefijo = configuracion
+
+      region = modelo.campos_min.find(params[:region_id])
+
+      titulo[1] = "#{prefijo} #{region.nombre_publico}"
     end
-    
+
     titulo
   end
 

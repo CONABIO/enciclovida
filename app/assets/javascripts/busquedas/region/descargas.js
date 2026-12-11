@@ -8,7 +8,10 @@ $(document).ready(function(){
         {
             $.ajax({
                 url: '/explora-por-region/especies.xlsx',
-                type: 'GET',
+                type: 'POST',
+                headers: {
+                    'X-CSRF-Token': $('meta[name="csrf-token"]').attr('content')
+                },
                 dataType: "json",
                 data: serializeParametros() + '&' + form_serialize
             }).done(function(resp) {
@@ -35,15 +38,18 @@ $(document).ready(function(){
     $('#modal-descarga-guia').on('click', '.boton-descarga', function (event) {
         var correo = $('#modal-descarga-guia input[name=correo]').val();
         var form_serialize = $('#modal-descarga-guia input').serialize();
-        var url_guia = window.location.href.replace("/explora-por-region", "/explora-por-region/especies.json")
+        var url_guia = '/explora-por-region/especies.json';
 
         if(correoValido(correo))
         {
             $.ajax({
                 url: url_guia,
-                type: 'GET',
+                type: 'POST',
+                headers: {
+                    'X-CSRF-Token': $('meta[name="csrf-token"]').attr('content')
+                },
                 dataType: "json",
-                data: form_serialize
+                data: serializeParametros() + '&' + form_serialize
             }).done(function(resp) {
                 $('#modal-descarga-guia').modal('toggle');
 

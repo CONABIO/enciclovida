@@ -88,6 +88,30 @@ class Lista < ActiveRecord::Base
     ).uniq
   end
 
+  GRUPOS_COLUMNAS_EXCEL = %w[
+    x_col_basicas
+    x_taxa_sup
+    x_cat_riesgo
+    x_conservación
+  ].freeze
+
+  def self.valida_columnas_excel!(columnas)
+    unless columnas.is_a?(Array) &&
+           columnas.any? &&
+           columnas.all? { |col| col.is_a?(String) }
+      raise ArgumentError, "Columnas de Excel invalidas"
+    end
+
+    permitidas = columnas_permitidas + GRUPOS_COLUMNAS_EXCEL
+    invalidas = columnas - permitidas
+
+    if invalidas.any?
+      raise ArgumentError, "Columnas de Excel no permitidas"
+    end
+
+    columnas.uniq
+  end
+
   def self.valida_columnas!(columnas)
     permitidas = columnas_permitidas
     invalidas = columnas - permitidas
@@ -192,7 +216,9 @@ class Lista < ActiveRecord::Base
     # Escribe el excel en cierta ruta
     fecha = Time.now.strftime("%Y-%m-%d")
     ruta_dir = Rails.root.join('public','descargas_resultados', fecha)
-    nombre_archivo = Time.now.strftime("%Y-%m-%d_%H-%M-%S-%L") + '_taxa_EncicloVida.xlsx'
+    nombre_archivo =
+      Time.current.strftime("%Y-%m-%d_%H-%M-%S-%L") +
+      "_#{SecureRandom.hex(8)}_taxa_EncicloVida.xlsx"
     FileUtils.mkpath(ruta_dir, :mode => 0755) unless File.exist?(ruta_dir)
     ruta_excel = ruta_dir.join(nombre_archivo)
     xlsx.write(ruta_excel)
@@ -201,7 +227,15 @@ class Lista < ActiveRecord::Base
       excel_url = "#{CONFIG.site_url}descargas_resultados/#{fecha}/#{nombre_archivo}"
 
       if opts[:correo].present?
-        EnviaCorreo.descargar_taxa(excel_url, opts[:correo], opts[:original_url]).deliver
+        url_consulta = opts[:original_url]
+
+        if opts[:region] && url_consulta.present?
+          url_consulta = BusquedaRegion.limpia_url_publica(url_consulta)
+        end
+
+        EnviaCorreo.descargar_taxa(
+          excel_url, opts[:correo], url_consulta
+        ).deliver
       end
 
       {estatus: true, excel_url: excel_url}
@@ -233,9 +267,11 @@ class Lista < ActiveRecord::Base
     }
   end
 
-  url_enciclovida = opts[:original_url].to_s
-                       .gsub("/especies.json", "")
-                       .gsub("guia=1", "")
+  correo = opts[:correo].presence || params[:correo]
+
+  url_enciclovida = BusquedaRegion.limpia_url_publica(
+    opts[:original_url].presence || cadena_especies
+  )
 
   # Crear una sola instancia de ActionController::Base
   controller = ActionController::Base.new
@@ -294,7 +330,13 @@ class Lista < ActiveRecord::Base
   if File.exist?(ruta_pdf)
     pdf_url = "#{CONFIG.site_url}descargas_guias/#{opts[:fecha]}/#{nombre_lista}.pdf"
 
-    EnviaCorreo.descargar_guia(pdf_url, params[:correo], url_enciclovida).deliver if params[:correo].present?
+    if correo.is_a?(String) &&
+       correo.length <= 254 &&
+       Usuario::CORREO_REGEX.match?(correo)
+      EnviaCorreo.descargar_guia(
+        pdf_url, correo, url_enciclovida
+      ).deliver
+    end
 
     { estatus: true, pdf_url: pdf_url }
   else
@@ -581,7 +623,15 @@ end
           if cats.any?
             return if taxon.is_root?
             ids = taxon.path_ids
-            Especie.select( :nombre,"#{CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)} AS nombre_categoria_taxonomica").left_joins(:categoria_taxonomica).where(id: ids).each do |ancestro|
+            categoria_taxonomica = CategoriaTaxonomica.arel_table[
+              CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)
+            ]
+
+            Especie.select(
+              :nombre,
+              categoria_taxonomica.as('nombre_categoria_taxonomica')
+            ).left_joins(:categoria_taxonomica)
+             .where(id: ids).each do |ancestro|
               categoria = "x_#{ancestro.nombre_categoria_taxonomica.estandariza}"
               next unless categorias_permitidas.include?(categoria)
               self.taxon.public_send("#{categoria}=", ancestro.nombre)
