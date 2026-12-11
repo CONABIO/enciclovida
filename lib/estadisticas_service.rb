@@ -1,234 +1,206 @@
 # lib/estadisticas_service.rb
 class EstadisticasService
-  # Método principal para actualización masiva de estadísticas de conteo
-  # Ahora eliminar_ceros por defecto es false para mantener los registros con conteo 0
-  def self.actualizar_masivo(eliminar_ceros: false)
-    puts "=== EJECUTANDO ESTADÍSTICAS CONTEOS ==="
-    puts "Base de datos: #{CONFIG.bases.cat}"
-    puts "Tabla especies: #{CONFIG.bases.cat}.Nombre"
-    puts "Tabla estadísticas: #{CONFIG.bases.ev}.especies_estadistica"
-    puts "Eliminar ceros: #{eliminar_ceros}"
-    
-    stats = { actualizados: 0, eliminados: 0, insertados: 0 }
-    
-    # Desactivar logging temporalmente
-    old_logger = ActiveRecord::Base.logger
-    ActiveRecord::Base.logger = nil
-    
-    begin
-      puts "Procesando estadística 22 (especies válidas)..."
-      resultado22 = procesar_estadistica_22(eliminar_ceros)
-      stats[:actualizados] += resultado22[:afectadas]
-      stats[:insertados] += resultado22[:insertadas]
-      
-      puts "Procesando estadística 2 (total especies)..."
-      resultado2 = procesar_estadistica_2(eliminar_ceros)
-      stats[:actualizados] += resultado2[:afectadas]
-      stats[:insertados] += resultado2[:insertadas]
-      
-      puts "Procesando estadística 3 (especies e inferiores)..."
-      resultado3 = procesar_estadistica_3(eliminar_ceros)
-      stats[:actualizados] += resultado3[:afectadas]
-      stats[:insertados] += resultado3[:insertadas]
-      
-      puts "Procesando estadística 23 (especies/inferiores válidas)..."
-      resultado23 = procesar_estadistica_23(eliminar_ceros)
-      stats[:actualizados] += resultado23[:afectadas]
-      stats[:insertados] += resultado23[:insertadas]
-      
-      # Solo eliminar ceros si se solicita explícitamente
-      if eliminar_ceros
-        puts "Eliminando conteos 0..."
-        stats[:eliminados] = EspecieEstadistica.where(conteo: 0).delete_all
-      else
-        puts "Manteniendo registros con conteo 0 (no se eliminan)"
-      end
-      
-    rescue => e
-      puts "ERROR: #{e.message}"
-      puts e.backtrace.first(5).join("\n")
-      stats[:error] = e.message
-    ensure
-      ActiveRecord::Base.logger = old_logger
+  CATEGORIAS_SUPERIORES = [
+    1, 2, 4, 7, 9, 13, 27, 31, 35, 39, 44
+  ].freeze
+
+  CATEGORIAS_ESPECIES = [19, 50].freeze
+
+  CATEGORIAS_INFERIORES = [
+    19, 50, 51, 52, 53, 54, 55, 56
+  ].freeze
+
+  CONFIGURACION_CONTEOS = {
+    22 => {
+      categorias: CATEGORIAS_ESPECIES,
+      validas: true,
+      distinct: false
+    }.freeze,
+    2 => {
+      categorias: CATEGORIAS_ESPECIES,
+      validas: false,
+      distinct: true
+    }.freeze,
+    3 => {
+      categorias: CATEGORIAS_INFERIORES,
+      validas: false,
+      distinct: true
+    }.freeze,
+    23 => {
+      categorias: CATEGORIAS_INFERIORES,
+      validas: true,
+      distinct: true
+    }.freeze
+  }.freeze
+
+  def self.consulta_conteos(estadistica_id)
+    configuracion = CONFIGURACION_CONTEOS.fetch(estadistica_id) do
+      raise ArgumentError, "Estadistica no permitida"
     end
-    
-    puts "=== COMPLETADO ==="
-    puts "Registros actualizados: #{stats[:actualizados]}"
-    puts "Registros insertados: #{stats[:insertados]}"
-    puts "Registros eliminados (ceros): #{stats[:eliminados]}"
-    
+
+    tabla = Especie.arel_table
+    t = tabla.alias('t')
+    n = tabla.alias('n')
+
+    id = Especie.primary_key
+    categoria = Especie.attribute_alias(:categoria_taxonomica_id)
+    ascendentes = Especie.attribute_alias(
+      :ancestry_ascendente_obligatorio
+    )
+    estatus = Especie.attribute_alias(:estatus)
+
+    relacion = Arel::Nodes::NamedFunction.new(
+      'FIND_IN_SET',
+      [t[id], n[ascendentes]]
+    )
+
+    condiciones = relacion.gt(0)
+      .and(n[:EstadoRegistro].eq(1))
+      .and(n[categoria].in(configuracion[:categorias]))
+      .and(t[categoria].in(CATEGORIAS_SUPERIORES))
+
+    if configuracion[:validas]
+      condiciones = condiciones.and(n[estatus].eq(2))
+    end
+
+    conteo = n[id].count(configuracion[:distinct])
+
+    consulta = Arel::SelectManager.new(t)
+
+    consulta.join(n).on(condiciones)
+
+    consulta.project(
+      t[id].as('especie_id'),
+      Arel::Nodes::As.new(
+        Arel::Nodes.build_quoted(estadistica_id),
+        Arel.sql('estadistica_id')
+      ),
+      conteo.as('conteo')
+    )
+
+    consulta.group(t[id])
+
+    consulta
+  end
+
+  COLUMNAS_CONTEOS = [
+    :especie_id,
+    :estadistica_id,
+    :conteo,
+    :created_at,
+    :updated_at
+  ].freeze
+
+  CLAUSULA_UPSERT = (
+    ' ON DUPLICATE KEY UPDATE '     'conteo = VALUES(conteo), updated_at = NOW()'
+  ).freeze
+
+  def self.construye_upsert(consulta, tabla)
+    consulta.project(
+      Arel::Nodes::NamedFunction.new('NOW', []),
+      Arel::Nodes::NamedFunction.new('NOW', [])
+    )
+
+    insert = Arel::InsertManager.new
+    insert.into(tabla)
+
+    insert.columns.concat(
+      COLUMNAS_CONTEOS.map { |columna| tabla[columna] }
+    )
+
+    insert.select(consulta.ast)
+
+    insert.to_sql + CLAUSULA_UPSERT
+  end
+
+  private_class_method :construye_upsert
+
+  ESTADISTICAS_PROCESADAS = [22, 2, 3, 23].freeze
+
+  # Actualizacion masiva de estadisticas taxonomicas
+  def self.actualizar_masivo(eliminar_ceros: false)
+    unless [true, false].include?(eliminar_ceros)
+      raise ArgumentError, 'eliminar_ceros debe ser booleano'
+    end
+
+    stats = {
+      filas_afectadas: 0,
+      eliminados: 0,
+      completadas: [],
+      por_estadistica: {}
+    }
+
+    inicio = Process.clock_gettime(
+      Process::CLOCK_MONOTONIC
+    )
+
+    ESTADISTICAS_PROCESADAS.each do |estadistica_id|
+      puts "Procesando estadistica #{estadistica_id}..."
+
+      resultado = procesar_estadistica(estadistica_id)
+
+      stats[:filas_afectadas] += resultado[:filas_afectadas]
+
+      stats[:por_estadistica][estadistica_id] = resultado
+
+      stats[:completadas] << estadistica_id
+
+      puts "Filas afectadas: #{resultado[:filas_afectadas]}"
+      puts "Tiempo: #{resultado[:segundos]} s"
+    end
+
+    if eliminar_ceros
+      stats[:eliminados] = elimina_ceros
+    end
+
+    stats[:segundos] = (
+      Process.clock_gettime(
+        Process::CLOCK_MONOTONIC
+      ) - inicio
+    ).round(3)
+
+    puts "Estadisticas completadas: #{stats[:completadas].inspect}"
+    puts "Filas afectadas: #{stats[:filas_afectadas]}"
+    puts "Registros eliminados: #{stats[:eliminados]}"
+    puts "Tiempo total: #{stats[:segundos]} s"
+
     stats
   end
-  
-  private
-  
-  # Estadística 22: Especies válidas
-  def self.procesar_estadistica_22(eliminar_ceros)
-    sql = <<-SQL
-      INSERT INTO #{CONFIG.bases.ev}.especies_estadistica 
-        (especie_id, estadistica_id, conteo, created_at, updated_at)
-      SELECT
-        t.IdNombre AS especie_id,
-        22 AS estadistica_id,
-        COUNT(n.IdNombre) AS conteo,
-        NOW(),
-        NOW()
-      FROM #{CONFIG.bases.cat}.Nombre t 
-      INNER JOIN #{CONFIG.bases.cat}.Nombre n
-        ON FIND_IN_SET(t.IdNombre, n.AscendentesObligatorios)
-        AND n.EstadoRegistro = 1
-        AND n.estatus = 2
-        AND n.IdCategoriaTaxonomica IN (19, 50)
-        AND t.IdCategoriaTaxonomica in (1,2,4,7,9,13,27,31,35,39,44)
-      GROUP BY t.IdNombre
-      ON DUPLICATE KEY UPDATE
-        conteo = VALUES(conteo),
-        updated_at = NOW()
-    SQL
-    
-    puts "  Ejecutando SQL para estadística 22..."
-    resultado = ActiveRecord::Base.connection.execute(sql)
-    filas_afectadas = resultado.to_i
-    
-    # Contar cuántos registros se insertaron (conteo 0 también se insertan)
-    insertadas = contar_insertados(22)
-    
-    puts "  Filas afectadas (actualizadas+insertadas): #{filas_afectadas}"
-    puts "  Nuevos registros insertados: #{insertadas}"
-    
-    if eliminar_ceros
-      eliminados = EspecieEstadistica.where(estadistica_id: 22, conteo: 0).delete_all
-      puts "  Ceros eliminados: #{eliminados}"
+
+  def self.elimina_ceros(modelo = EspecieEstadistica)
+    modelo.where(
+      estadistica_id: ESTADISTICAS_PROCESADAS,
+      conteo: 0
+    ).delete_all
+  end
+
+  private_class_method :elimina_ceros
+
+  def self.procesar_estadistica(estadistica_id)
+    inicio = Process.clock_gettime(
+      Process::CLOCK_MONOTONIC
+    )
+
+    consulta = consulta_conteos(estadistica_id)
+
+    tabla = EspecieEstadistica.arel_table
+
+    sql = construye_upsert(consulta, tabla)
+
+    afectadas = EspecieEstadistica.with_connection do |conexion|
+      conexion.execute(sql)
+      conexion.raw_connection.affected_rows
     end
-    
-    { afectadas: filas_afectadas, insertadas: insertadas }
+
+    {
+      filas_afectadas: afectadas,
+      segundos: (
+        Process.clock_gettime(
+          Process::CLOCK_MONOTONIC
+        ) - inicio
+      ).round(3)
+    }
   end
-  
-  # Estadística 2: Total de especies (TODAS, no solo válidas)
-  def self.procesar_estadistica_2(eliminar_ceros)
-    sql = <<-SQL
-      INSERT INTO #{CONFIG.bases.ev}.especies_estadistica 
-        (especie_id, estadistica_id, conteo, created_at, updated_at)
-      SELECT
-        t.IdNombre AS especie_id,
-        2 AS estadistica_id,
-        COUNT(DISTINCT n.IdNombre) AS conteo,
-        NOW(),
-        NOW()
-      FROM #{CONFIG.bases.cat}.Nombre t 
-      INNER JOIN #{CONFIG.bases.cat}.Nombre n
-        ON FIND_IN_SET(t.IdNombre, n.AscendentesObligatorios)
-        AND n.EstadoRegistro = 1
-        AND n.IdCategoriaTaxonomica IN (19, 50)
-        AND t.IdCategoriaTaxonomica in (1,2,4,7,9,13,27,31,35,39,44)
-      GROUP BY t.IdNombre
-      ON DUPLICATE KEY UPDATE
-        conteo = VALUES(conteo),
-        updated_at = NOW()
-    SQL
-    
-    puts "  Ejecutando SQL para estadística 2..."
-    resultado = ActiveRecord::Base.connection.execute(sql)
-    filas_afectadas = resultado.to_i
-    insertadas = contar_insertados(2)
-    
-    puts "  Filas afectadas (actualizadas+insertadas): #{filas_afectadas}"
-    puts "  Nuevos registros insertados: #{insertadas}"
-    
-    if eliminar_ceros
-      eliminados = EspecieEstadistica.where(estadistica_id: 2, conteo: 0).delete_all
-      puts "  Ceros eliminados: #{eliminados}"
-    end
-    
-    { afectadas: filas_afectadas, insertadas: insertadas }
-  end
-  
-  # Estadística 3: Total de especies e inferiores (TODAS)
-  def self.procesar_estadistica_3(eliminar_ceros)
-    sql = <<-SQL
-      INSERT INTO #{CONFIG.bases.ev}.especies_estadistica 
-        (especie_id, estadistica_id, conteo, created_at, updated_at)
-      SELECT
-        t.IdNombre AS especie_id,
-        3 AS estadistica_id,
-        COUNT(DISTINCT n.IdNombre) AS conteo,
-        NOW(),
-        NOW()
-      FROM #{CONFIG.bases.cat}.Nombre t 
-      INNER JOIN #{CONFIG.bases.cat}.Nombre n
-        ON FIND_IN_SET(t.IdNombre, n.AscendentesObligatorios)
-        AND n.EstadoRegistro = 1
-        AND t.IdCategoriaTaxonomica in (1,2,4,7,9,13,27,31,35,39,44)
-      WHERE n.IdCategoriaTaxonomica IN (19, 50, 51, 52, 53, 54, 55, 56)
-      GROUP BY t.IdNombre
-      ON DUPLICATE KEY UPDATE
-        conteo = VALUES(conteo),
-        updated_at = NOW()
-    SQL
-    
-    puts "  Ejecutando SQL para estadística 3..."
-    resultado = ActiveRecord::Base.connection.execute(sql)
-    filas_afectadas = resultado.to_i
-    insertadas = contar_insertados(3)
-    
-    puts "  Filas afectadas (actualizadas+insertadas): #{filas_afectadas}"
-    puts "  Nuevos registros insertados: #{insertadas}"
-    
-    if eliminar_ceros
-      eliminados = EspecieEstadistica.where(estadistica_id: 3, conteo: 0).delete_all
-      puts "  Ceros eliminados: #{eliminados}"
-    end
-    
-    { afectadas: filas_afectadas, insertadas: insertadas }
-  end
-  
-  # Estadística 23: Especies o inferiores válidas
-  def self.procesar_estadistica_23(eliminar_ceros)
-    sql = <<-SQL
-      INSERT INTO #{CONFIG.bases.ev}.especies_estadistica 
-        (especie_id, estadistica_id, conteo, created_at, updated_at)
-      SELECT
-        t.IdNombre AS especie_id,
-        23 AS estadistica_id,
-        COUNT(DISTINCT n.IdNombre) AS conteo,
-        NOW(),
-        NOW()
-      FROM #{CONFIG.bases.cat}.Nombre t 
-      INNER JOIN #{CONFIG.bases.cat}.Nombre n
-        ON FIND_IN_SET(t.IdNombre, n.AscendentesObligatorios)
-        AND n.EstadoRegistro = 1
-        AND n.estatus = 2
-        AND t.IdCategoriaTaxonomica in (1,2,4,7,9,13,27,31,35,39,44)
-      WHERE n.IdCategoriaTaxonomica IN (19, 50, 51, 52, 53, 54, 55, 56)
-      GROUP BY t.IdNombre
-      ON DUPLICATE KEY UPDATE
-        conteo = VALUES(conteo),
-        updated_at = NOW()
-    SQL
-    
-    puts "  Ejecutando SQL para estadística 23..."
-    resultado = ActiveRecord::Base.connection.execute(sql)
-    filas_afectadas = resultado.to_i
-    insertadas = contar_insertados(23)
-    
-    puts "  Filas afectadas (actualizadas+insertadas): #{filas_afectadas}"
-    puts "  Nuevos registros insertados: #{insertadas}"
-    
-    if eliminar_ceros
-      eliminados = EspecieEstadistica.where(estadistica_id: 23, conteo: 0).delete_all
-      puts "  Ceros eliminados: #{eliminados}"
-    end
-    
-    { afectadas: filas_afectadas, insertadas: insertadas }
-  end
-  
-  # Método auxiliar para contar cuántos registros nuevos se insertaron
-  def self.contar_insertados(estadistica_id)
-    # Cuenta registros creados en los últimos 5 segundos para esta estadística
-    # Asume que la inserción fue reciente
-    EspecieEstadistica.where(
-      estadistica_id: estadistica_id,
-      created_at: 5.seconds.ago..Time.now
-    ).count
-  end
+
+  private_class_method :procesar_estadistica
 end
