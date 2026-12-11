@@ -282,7 +282,6 @@ Buscador::Application.routes.draw do
 
   # Paginas del inicio
 
-  get "inicio/comentarios"
 
   get "inicio/index"
 
