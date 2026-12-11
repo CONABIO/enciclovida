@@ -29,6 +29,7 @@ class ValidacionAvanzada < Validacion
 
     sheet.parse(cabecera).each_with_index do |f, index|
       self.fila = f
+      self.validacion = {}
       self.nombre_cientifico = f['nombre_cientifico']
 
       if nombre_cientifico.blank?
@@ -101,7 +102,7 @@ class ValidacionAvanzada < Validacion
           when 'orden'
             validacion[:taxon].x_especie = nil
             validacion[:taxon].x_genero = nil
-            validacion[:taxon].x_orden = nil
+            validacion[:taxon].x_familia = nil
           end
 
           break
@@ -195,7 +196,7 @@ class ValidacionAvanzada < Validacion
       excel_url = "#{CONFIG.site_url}descargas_resultados/#{fecha}/#{nombre_archivo}"
       {estatus: true, excel_url: excel_url}
     else
-      {estatus: true, msg: 'No pudo guardar el archivo'}
+      {estatus: false, msg: 'No pudo guardar el archivo'}
     end
   end
 
@@ -280,7 +281,7 @@ class ValidacionAvanzada < Validacion
   # La validacion en comun, no importa si es simple o avanzada
   def validacion_interna
     validacion_interna_hash = {}
-    columnas = %w(SCAT_Reino_valido SCAT_Phylum-Division_valido SCAT_Clase_valido SCAT_Subclase_valido SCAT_Orden_valido
+    columnas = %w(SCAT_Reino_valido SCAT_Phylum/Division_valido SCAT_Clase_valido SCAT_Subclase_valido SCAT_Orden_valido
 SCAT_Suborden_valido SCAT_Infraorden_valido SCAT_Superfamilia_valido SCAT_Familia_valido SCAT_Genero_valido SCAT_Subgenero_valido
 SCAT_Especie_valido SCAT_AutorEspecie_valido SCAT_Infraespecie_valido SCAT_Categoria_valido SCAT_AutorInfraespecie_valido
 SCAT_NombreCient_valido SCAT_NOM-059 SCAT_IUCN SCAT_CITES SCAT_Distribucion SCAT_CatalogoDiccionario SCAT_Fuente ENCICLOVIDA)
@@ -288,13 +289,14 @@ SCAT_NombreCient_valido SCAT_NOM-059 SCAT_IUCN SCAT_CITES SCAT_Distribucion SCAT
     if validacion[:estatus]
       taxon = validacion[:taxon]
 
-      validacion_interna_hash['SCAT_Reino_valido'] = taxon.x_reino || (fila['Reino'].present? ? [fila['Reino'],INFORMACION_ORIG] : '')
+      validacion_interna_hash['SCAT_Reino_valido'] = taxon.x_reino || (fila['reino'].present? ? [fila['reino'],INFORMACION_ORIG] : '')
 
-      if taxon.x_phylum.present?
-        validacion_interna_hash['SCAT_Phylum/Division_valido'] = taxon.x_phylum || [fila['division'], INFORMACION_ORIG] || [fila['phylum'], INFORMACION_ORIG]
-      else
-        validacion_interna_hash['SCAT_Phylum/Division_valido'] = taxon.x_division || [fila['division'], INFORMACION_ORIG] || [fila['phylum'], INFORMACION_ORIG]
-      end
+      division_original = fila['division'].presence || fila['phylum'].presence
+
+      validacion_interna_hash['SCAT_Phylum/Division_valido'] =
+        taxon.x_phylum.presence ||
+        taxon.x_division.presence ||
+        (division_original.present? ? [division_original, INFORMACION_ORIG] : '')
 
       validacion_interna_hash['SCAT_Clase_valido'] = taxon.x_clase || (fila['clase'].present? ? [fila['clase'], INFORMACION_ORIG] : '')
       validacion_interna_hash['SCAT_Subclase_valido'] = taxon.x_subclase || (fila['subclase'].present? ? [fila['subclase'], INFORMACION_ORIG] : '')
@@ -323,7 +325,7 @@ SCAT_NombreCient_valido SCAT_NOM-059 SCAT_IUCN SCAT_CITES SCAT_Distribucion SCAT
 
       validacion_interna_hash['SCAT_Categoria_valido'] = taxon.x_categoria_taxonomica || (fila['categoria_taxonomica'].present? ? [fila['categoria_taxonomica'], INFORMACION_ORIG] : '')
       validacion_interna_hash['SCAT_AutorInfraespecie_valido'] = taxon.x_nombre_autoridad_infraespecie || (fila['nombre_autoridad_infraespecie'].present? ? [fila['nombre_autoridad_infraespecie'], INFORMACION_ORIG] : '')
-      validacion_interna_hash['SCAT_NombreCient_valido'] = taxon.nombre_cientifico || (fila['nombre_cientifico'].present? ? [fila['nombre_cientifico'], INFORMACION_ORIG] : '')
+      validacion_interna_hash['SCAT_NombreCient_valido'] = taxon.nombre_cientifico
 
       # Para la NOM
       #nom = taxon.estados_conservacion.where('nivel1=4 AND nivel2=1 AND nivel3>0').distinct
@@ -376,7 +378,7 @@ SCAT_NombreCient_valido SCAT_NOM-059 SCAT_IUCN SCAT_CITES SCAT_Distribucion SCAT
         case columna
         when 'SCAT_Reino_valido'
           validacion_interna_hash[columna] = [fila['reino'], INFORMACION_ORIG] if fila['reino'].present?
-        when 'SCAT_Phylum-Division_valido'
+        when 'SCAT_Phylum/Division_valido'
           validacion_interna_hash[columna] = [fila['division'], INFORMACION_ORIG] if fila['division'].present?
         when 'SCAT_Clase_valido'
           validacion_interna_hash[columna] = [fila['clase'], INFORMACION_ORIG] if fila['clase'].present?
@@ -404,8 +406,6 @@ SCAT_NombreCient_valido SCAT_NOM-059 SCAT_IUCN SCAT_CITES SCAT_Distribucion SCAT
           validacion_interna_hash[columna] = [fila['infraespecie'], INFORMACION_ORIG] if fila['infraespecie'].present?
         when 'SCAT_Categoria_valido'
           validacion_interna_hash[columna] = [fila['categoria_taxonomica'], INFORMACION_ORIG] if fila['categoria_taxonomica'].present?
-        when 'SCAT_NombreCient_valido'
-          validacion_interna_hash[columna] = [fila['nombre_cientifico'], INFORMACION_ORIG] if fila['nombre_cientifico'].present?
         end
 
       end
