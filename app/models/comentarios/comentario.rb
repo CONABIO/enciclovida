@@ -11,22 +11,30 @@ class Comentario < ActiveRecord::Base
   has_ancestry
 
   scope :ordered_by_ancestry, -> {
-    columna = "#{table_name}.#{ancestry_column}"
-    reorder(Arel.sql("(CASE WHEN #{columna} IS NULL THEN 0 ELSE 1 END), #{columna}" )
-    )
+    columna = arel_table[ancestry_column]
+
+    prioridad = Arel::Nodes::Case.new
+      .when(columna.eq(nil)).then(0)
+      .else(1)
+
+    reorder(prioridad.asc, columna.asc)
   }
 
   scope :ordered_by_ancestry_and, ->(orden) {
-    columna = "#{table_name}.#{ancestry_column}"
-
     direccion = orden.to_s.upcase
+
     raise ArgumentError, 'Orden inválido' unless %w[ASC DESC].include?(direccion)
 
-    reorder(
-      Arel.sql(
-        "(CASE WHEN #{columna} IS NULL THEN 0 ELSE 1 END), #{columna}, #{primary_key} #{direccion}"
-      )
-    )
+    columna = arel_table[ancestry_column]
+    identificador = arel_table[primary_key]
+
+    prioridad = Arel::Nodes::Case.new
+      .when(columna.eq(nil)).then(0)
+      .else(1)
+
+    orden_id = direccion == 'ASC' ? identificador.asc : identificador.desc
+
+    reorder(prioridad.asc, columna.asc, orden_id)
   }
 
   has_one :general, :class_name => 'ComentarioGeneral', :foreign_key => 'comentario_id'
@@ -45,12 +53,51 @@ class Comentario < ActiveRecord::Base
 
   # Este scope de usuarios2 se queda porque hago dos joins a la misma tabla y necesito diferenciar los campos
   scope :join_usuarios2,-> { joins('LEFT JOIN usuarios u2 ON u2.id=comentarios.usuario_id2') }
-  scope :select_basico,-> { select("comentarios.id, comentario, correo, comentarios.nombre as c_nombre, usuario_id, usuario_id2,
-comentarios.especie_id, comentarios.ancestry, comentarios.created_at, comentarios.updated_at,
-comentarios.estatus, fecha_estatus, categorias_contenido_id, comentarios.institucion AS c_institucion,
-CONCAT(usuarios.nombre, ' ', usuarios.apellido) AS u_nombre, usuarios.email AS u_email,
-usuarios.institucion AS u_institucion, #{Especie.table_name}.#{Especie.attribute_alias(:nombre_cientifico)} AS nombre_cientifico, nombre_comun_principal, foto_principal,
-CONCAT(u2.nombre, ' ', u2.apellido) AS u2_nombre, #{Especie.table_name}.#{Especie.attribute_alias(:ancestry_ascendente_directo)} AS ancestry_ascendente_directo") }
+  scope :select_basico, -> {
+    comentarios = arel_table
+    usuarios = Usuario.arel_table
+    especies = Especie.arel_table
+    adicionales = Adicional.arel_table
+    usuario2 = usuarios.alias('u2')
+
+    espacio = Arel::Nodes.build_quoted(' ')
+
+    nombre_usuario = Arel::Nodes::NamedFunction.new(
+      'CONCAT',
+      [usuarios[:nombre], espacio, usuarios[:apellido]]
+    )
+
+    nombre_usuario2 = Arel::Nodes::NamedFunction.new(
+      'CONCAT',
+      [usuario2[:nombre], espacio, usuario2[:apellido]]
+    )
+
+    select(
+      comentarios[:id],
+      comentarios[:comentario],
+      comentarios[:correo],
+      comentarios[:nombre].as('c_nombre'),
+      comentarios[:usuario_id],
+      comentarios[:usuario_id2],
+      comentarios[:especie_id],
+      comentarios[:ancestry],
+      comentarios[:created_at],
+      comentarios[:updated_at],
+      comentarios[:estatus],
+      comentarios[:fecha_estatus],
+      comentarios[:categorias_contenido_id],
+      comentarios[:institucion].as('c_institucion'),
+      nombre_usuario.as('u_nombre'),
+      usuarios[:email].as('u_email'),
+      usuarios[:institucion].as('u_institucion'),
+      especies[Especie.attribute_alias(:nombre_cientifico)].as('nombre_cientifico'),
+      adicionales[:nombre_comun_principal],
+      adicionales[:foto_principal],
+      nombre_usuario2.as('u2_nombre'),
+      especies[Especie.attribute_alias(:ancestry_ascendente_directo)].as('ancestry_ascendente_directo')
+    )
+  }
+
   scope :datos_basicos,-> { select_basico.left_joins(:usuario, :especie => :adicional).join_usuarios2 }
 
 
