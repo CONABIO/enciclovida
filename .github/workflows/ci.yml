@@ -3,6 +3,7 @@ name: EncicloVida CI
 on:
   push:
     branches:
+      - security-rails81
       - modernizacion-rails81
       - master
       - staging
@@ -11,6 +12,7 @@ on:
 
   pull_request:
     branches:
+      - security-rails81
       - modernizacion-rails81
       - master
       - staging
@@ -25,7 +27,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  security:
+    name: Auditoria de seguridad
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4.13'
+          bundler-cache: false
+
+      - name: Instalar Brakeman
+        run: gem install brakeman -v 8.1.1 --no-document
+
+      - name: Ejecutar Brakeman
+        run: brakeman --no-pager --exit-on-warn --exit-on-error
+
   validate:
+    needs: security
     name: Validar imagen de produccion
     runs-on: ubuntu-latest
     timeout-minutes: 40
