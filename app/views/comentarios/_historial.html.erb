@@ -28,7 +28,7 @@
   %>
 <% end %>
 <div id="comentario_<%= c.id %>" class="comentario-burbuja <%= c.es_propietario ? 'op' : 'respuesta' %>">
-  <%= c.comentario.gsub("\n","<br />").html_safe %><br />
+  <%= comentario_html_seguro(c.comentario) %><br />
 
   <% if cp = c.comentario_proveedor %>
     <% if CategoriasContenido::REGISTROS_SNIB.include?(c.categorias_contenido_id) %>

@@ -353,13 +353,21 @@ $(document).ready(function(){
             var ancestry = $("#comentario_ancestry_"+commentId);
             label.parent().removeClass('has-error');
             $('#error_'+commentId).text('');
-            var re = new RegExp("_"+commentId,"g");
+            var sufijo = "_" + commentId + "]";
+            var datos = form.serializeArray().map(function(campo) {
+                if (campo.name.indexOf("comentario[") === 0 &&
+                    campo.name.slice(-sufijo.length) === sufijo) {
+                    campo.name = campo.name.slice(0, -sufijo.length) + "]";
+                }
+
+                return campo;
+            });
 
             $.ajax({
                 url: form.attr('action'),
                 method: 'POST',
                 dataType: "json",
-                data: form.serialize().replace(re,"")//se le pasa una regExp para que sustituya TODAS las apariciones y no solo la primera
+                data: $.param(datos)
             }).done(function(resp) {
 
                 if (resp.estatus == 1)
@@ -368,11 +376,27 @@ $(document).ready(function(){
                     /*if (resp.comentario_id != undefined && resp.especie_id != undefined && resp.created_at != undefined)
                      window.location.replace("/especies/" + resp.especie_id + "/comentarios/" + resp.comentario_id + "/show_respuesta?created_at=" + resp.created_at);*/
                     /* else {*/
-                    html_blockquote='<div class="comentario-burbuja respuesta">'+
-                    comentario.val()+ '<br />'+
-                    '<small>'+resp.nombre + '-' + resp.created_at +'</small>'+
-                    '</div>';
-                    historial_comentarios.append(html_blockquote);
+                    var burbuja = $('<div>', {
+                        'class': 'comentario-burbuja respuesta'
+                    });
+
+                    if (typeof resp.comentario_html === 'string') {
+                        burbuja.html(resp.comentario_html);
+                    } else {
+                        burbuja.text(comentario.val());
+                    }
+
+                    burbuja.append($('<br>'));
+
+                    burbuja.append(
+                        $('<small>').text(
+                            (resp.nombre == null ? '' : String(resp.nombre)) +
+                            '-' +
+                            (resp.created_at == null ? '' : String(resp.created_at))
+                        )
+                    );
+
+                    historial_comentarios.append(burbuja);
                     ancestry.val(resp.ancestry);
                     comentario.val('');
                     //}

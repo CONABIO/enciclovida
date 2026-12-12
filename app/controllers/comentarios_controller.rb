@@ -207,7 +207,8 @@ class ComentariosController < ApplicationController
             EnviaCorreo.avisar_responsable_contenido(@comentario, dame_usuarios_envio).deliver
 
             format.json {render json: {estatus: 1, created_at: @comentario.created_at.strftime('%d/%m/%y-%H:%M'),
-                                       nombre: @comentario.nombre}.to_json}
+                                       nombre: @comentario.nombre,
+                                       comentario_html: helpers.comentario_html_seguro(@comentario.comentario)}.to_json}
           else
             # Para guardar en la tabla comentarios proveedores
             if proveedor_id.present? && CategoriasContenido::REGISTROS_GEODATA.include?(tipo_proveedor)
@@ -247,7 +248,8 @@ class ComentariosController < ApplicationController
             nombre = usuario.nombre + usuario.apellido
           end
           created_at = @comentario.created_at.strftime('%d/%m/%y-%H:%M')
-          format.json {render json: {estatus: 1, ancestry: "#{@comentario.ancestry}/#{@comentario.id}", nombre: nombre, created_at:  created_at ||= '' }.to_json}
+          format.json {render json: {estatus: 1, ancestry: "#{@comentario.ancestry}/#{@comentario.id}", nombre: nombre, created_at:  created_at ||= '',
+                               comentario_html: helpers.comentario_html_seguro(@comentario.comentario) }.to_json}
         else
           format.json {render json: {estatus: 0}.to_json}
         end
@@ -299,10 +301,7 @@ class ComentariosController < ApplicationController
     @por_pagina = params[:por_pagina].present? ? params[:por_pagina].to_i : Comentario::POR_PAGINA_PREDETERMINADO
     offset = (@pagina-1)*@por_pagina
 
-    tax_especifica = current_usuario.usuario_especies
-    contenido_especifico = current_usuario.categorias_contenidos
-
-    consulta = Comentario.datos_basicos
+    consulta = comentarios_en_ambito(current_usuario)
 
     if params[:comentario].present?
       params = comentario_params
@@ -315,23 +314,6 @@ class ComentariosController < ApplicationController
         consulta = consulta.where('comentarios.estatus = ?', params[:estatus].to_i)
       else
         consulta = consulta.where('comentarios.estatus < ?', Comentario::OCULTAR)
-      end
-      if tax_especifica.length > 0
-        or_taxa = []
-        valores_taxa = []
-        tax_especifica.each do |e|
-          raise ArgumentError, 'Identificador taxonomico nulo' if e.especie_id.nil?
-
-          or_taxa << " #{Especie.attribute_alias(:id)} = ?"
-          or_taxa << " #{Especie.attribute_alias(:ancestry_ascendente_directo)} LIKE ?"
-          valores_taxa << e.especie_id
-          valores_taxa << "%#{e.especie_id}%"
-        end
-        consulta = consulta.where(or_taxa.join(' OR '), *valores_taxa)
-      end
-
-      if contenido_especifico.length > 0
-        consulta = consulta.where(:categorias_contenido_id => contenido_especifico.map(&:subtree_ids).flatten)
       end
 
       # Comentarios totales
@@ -346,40 +328,38 @@ class ComentariosController < ApplicationController
       orden_fecha = nil unless direcciones.include?(orden_fecha)
       orden_nombre = nil unless direcciones.include?(orden_nombre)
 
-      if orden_fecha && orden_nombre
-        consulta = consulta.order("#{Especie.attribute_alias(:nombre_cientifico)} #{orden_nombre}, comentarios.created_at #{orden_fecha}")
-      elsif orden_fecha
-        consulta = consulta.order("comentarios.created_at #{orden_fecha}")
-      elsif orden_nombre
-        consulta = consulta.order("#{Especie.attribute_alias(:nombre_cientifico)} #{orden_nombre}")
-      else
-        consulta = consulta.order('comentarios.created_at DESC')
+      comentarios = Comentario.arel_table
+      especies = Especie.arel_table
+
+      fecha = comentarios[:created_at]
+      nombre = especies[Especie.attribute_alias(:nombre_cientifico)]
+
+      ordenamientos = []
+
+      if orden_nombre
+        ordenamientos << (
+          orden_nombre == 'ASC' ? nombre.asc : nombre.desc
+        )
       end
+
+      if orden_fecha
+        ordenamientos << (
+          orden_fecha == 'ASC' ? fecha.asc : fecha.desc
+        )
+      end
+
+      ordenamientos << fecha.desc if ordenamientos.empty?
+
+      consulta = consulta.order(*ordenamientos)
 
       @comentarios = consulta.offset(offset).limit(@por_pagina)
 
     else
       # estatus = 5 quiere decir oculto a la vista
       consulta = consulta.where('comentarios.estatus < ?', Comentario::OCULTAR)
-      if tax_especifica.length > 0
-        or_taxa = []
-        valores_taxa = []
-        tax_especifica.each do |e|
-          raise ArgumentError, 'Identificador taxonomico nulo' if e.especie_id.nil?
-
-          or_taxa << " #{Especie.attribute_alias(:id)} = ?"
-          or_taxa << " #{Especie.attribute_alias(:ancestry_ascendente_directo)} LIKE ?"
-          valores_taxa << e.especie_id
-          valores_taxa << "%#{e.especie_id}%"
-        end
-        consulta = consulta.where(or_taxa.join(' OR '), *valores_taxa)
-      end
-      if contenido_especifico.length > 0
-        consulta = consulta.where(:categorias_contenido_id => contenido_especifico.map(&:subtree_ids).flatten)
-      end
       # Comentarios totales
       @totales = consulta.count(:all)
-      @comentarios = consulta.order('comentarios.created_at DESC').offset(offset).limit(@por_pagina)
+      @comentarios = consulta.order(Comentario.arel_table[:created_at].desc).offset(offset).limit(@por_pagina)
     end
 
     @comentarios.each do |c|
@@ -559,6 +539,53 @@ class ComentariosController < ApplicationController
   end
 
   # Use callbacks to share common setup or constraints between actions.
+  private def comentarios_en_ambito(usuario)
+    consulta = Comentario.datos_basicos
+
+    return consulta.none unless usuario
+
+    consulta = restringe_taxones_comentarios(
+      consulta, usuario.usuario_especies
+    )
+
+    categorias = usuario.categorias_contenidos
+
+    if categorias.any?
+      ids = categorias.flat_map(&:subtree_ids).uniq
+      consulta = consulta.where(categorias_contenido_id: ids)
+    end
+
+    consulta
+  end
+
+  private def restringe_taxones_comentarios(consulta, asignaciones)
+    return consulta if asignaciones.empty?
+
+    ids = asignaciones.map(&:especie_id)
+
+    if ids.any?(&:nil?)
+      raise ArgumentError, 'Identificador taxonomico nulo'
+    end
+
+    ids = ids.uniq
+
+    especies = Especie.arel_table
+    identificador = especies[Especie.attribute_alias(:id)]
+    ancestros = especies[
+      Especie.attribute_alias(:ancestry_ascendente_directo)
+    ]
+
+    condicion = identificador.in(ids)
+
+    ids.each do |id|
+      condicion = condicion.or(
+        ancestros.matches("%#{id}%")
+      )
+    end
+
+    consulta.where(condicion)
+  end
+
   def set_comentario
     @comentario = Comentario.find(params[:id])
   end
