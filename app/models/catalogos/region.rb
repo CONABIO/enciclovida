@@ -13,10 +13,10 @@ class Region < ActiveRecord::Base
   belongs_to :tipo_region, foreign_key: attribute_alias(:tipo_region_id)
 
   scope :validas, -> { where.not(nombre_region: 'ND') }
-  scope :filtros, -> { select(:id, :nombre_region).select("descripcion").validas.where.not(clave_region: '').left_joins(:tipo_region).where("#{TipoRegion.table_name}.#{TipoRegion.attribute_alias(:descripcion)} IN ('#{TipoRegion::FILTRO.join("','")}')").order(:tipo_region_id, :nombre_region) }
+  scope :filtros, -> { select(:id, :nombre_region).select("descripcion").validas.where.not(clave_region: '').left_joins(:tipo_region).where(TipoRegion.arel_table[:Descripcion].in(TipoRegion::FILTRO)).order(:tipo_region_id, :nombre_region) }
 
   # TODO: Quitar este parche cuando las bibliografias de espeice_region esten relacionadas como se deben ...
-  scope :select_observaciones, -> { select("*, #{EspecieRegion.table_name}.#{EspecieRegion.attribute_alias(:observaciones)} AS observaciones") }
+  scope :select_observaciones, -> { select(Arel.star, EspecieRegion.arel_table[:Observaciones].as("observaciones")) }
 
   def self.regiones_asignadas(regiones)
     resp = {}

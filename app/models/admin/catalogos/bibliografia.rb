@@ -3,7 +3,7 @@ class Admin::Bibliografia < Bibliografia
   validates :autor, :anio, :titulo_publicacion, presence: true
   validates :autor, :titulo_publicacion, :titulo_publicacion, :titulo_sub_publicacion, :editorial_pais_pagina, :numero_volumen_anio, :editores_compiladores, :observaciones, length: { maximum: 255 }
   
-  scope :autocompleta, ->(termino) { select(:id, :cita_completa).where("#{Bibliografia.attribute_alias(:cita_completa)} LIKE ? COLLATE utf8_general_ci", "%#{termino}%").limit(10) }
+  scope :autocompleta, ->(termino) { select(:id, :cita_completa).where("CONVERT(CitaCompleta USING utf8mb4) COLLATE utf8mb4_general_ci LIKE ?", "%#{termino}%").limit(10) }
 
   before_save :asigna_cita_completa
   before_update :asigna_usuario

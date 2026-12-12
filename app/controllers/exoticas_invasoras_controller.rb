@@ -74,7 +74,20 @@ class ExoticasInvasorasController < ApplicationController
     next if catalogo_id.blank?
     alias_eic = "eic_filtro_#{index}"
     alias_ec = "ec_filtro_#{index}"
-    @exoticas = @exoticas.joins("INNER JOIN exoticas_invasoras_catalogos #{alias_eic} ON #{alias_eic}.exotica_invasora_id = exoticas_invasoras.id").joins("INNER JOIN exoticas_catalogos #{alias_ec} ON #{alias_ec}.id = #{alias_eic}.catalogo_id").where("#{alias_ec}.tipo = ?", tipo).where("#{alias_ec}.id = ?", catalogo_id)
+    exoticas = ExoticaInvasora.arel_table
+
+    eic = Arel::Table.new("exoticas_invasoras_catalogos").alias(alias_eic)
+    ec = Arel::Table.new("exoticas_catalogos").alias(alias_ec)
+
+    joins = exoticas.join(eic).
+      on(eic[:exotica_invasora_id].eq(exoticas[:id])).
+      join(ec).
+      on(ec[:id].eq(eic[:catalogo_id])).
+      join_sources
+
+    @exoticas = @exoticas.joins(joins).
+      where(ec[:tipo].eq(tipo)).
+      where(ec[:id].eq(catalogo_id))
   end
 end
 

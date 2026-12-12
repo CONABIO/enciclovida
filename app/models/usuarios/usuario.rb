@@ -30,7 +30,12 @@ class Usuario < ActiveRecord::Base
          :lockable, :timeoutable,
          :authentication_keys => [:login]
 
-  scope :select_para_joins, -> { select("usuarios.id, usuarios.nombre, usuarios.apellido, usuarios.email, usuarios.institucion, usuarios.observaciones, roles.nombre_rol, #{Especie.table_name}.#{Especie.attribute_alias(:id)} AS id_especie, #{Especie.table_name}.#{Especie.attribute_alias(:nombre_cientifico)} AS nombre_cientifico, categorias_contenido.nombre AS nombre_cc")}
+  scope :select_para_joins, -> { select(
+      "usuarios.id, usuarios.nombre, usuarios.apellido, usuarios.email, usuarios.institucion, usuarios.observaciones, roles.nombre_rol",
+      Especie.arel_table[Especie.attribute_alias(:id)].as("id_especie"),
+      Especie.arel_table[Especie.attribute_alias(:nombre_cientifico)].as("nombre_cientifico"),
+      "categorias_contenido.nombre AS nombre_cc"
+    )}
   scope :join_userRolEspeciesCategoriasContenido,-> { select_para_joins.left_joins(:roles, :especies, :categorias_contenidos) }
 
   def self.find_for_database_authentication(warden_conditions)

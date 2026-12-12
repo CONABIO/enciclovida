@@ -166,7 +166,7 @@ class PaginasController < ApplicationController
         datos << t.adicional.try(:foto_principal)
         datos << t
         if familia = t.ancestors.left_joins(:categoria_taxonomica)
-                    .where("#{CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)} = 'familia'")
+                    .where(CategoriaTaxonomica.arel_table[CategoriaTaxonomica.attribute_alias(:nombre_categoria_taxonomica)].eq("familia"))
           datos << familia.first.nombre_cientifico
         else
           datos << nil

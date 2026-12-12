@@ -14,7 +14,14 @@ class CategoriaTaxonomica < ActiveRecord::Base
   has_many :especies
 
   scope :cat_taxonom, ->(valor) { find(valor).nombre_categoria_taxonomica }
-  scope :cat_tax_asociadas, ->(nivel2) { select(:id, :nombre_categoria_taxonomica).select("CONCAT(#{attribute_alias(:nivel1)},#{attribute_alias(:nivel2)},#{attribute_alias(:nivel3)},#{attribute_alias(:nivel4)}) AS nivel").where(nivel2: nivel2).order(:nivel1, :nivel2, :nivel3, nivel4: :asc) }
+  scope :cat_tax_asociadas, ->(nivel2) { select(:id, :nombre_categoria_taxonomica).select(
+      Arel::Nodes::NamedFunction.new(
+        "CONCAT",
+        [:nivel1, :nivel2, :nivel3, :nivel4].map do |nivel|
+          arel_table[attribute_alias(nivel)]
+        end
+      ).as("nivel")
+    ).where(nivel2: nivel2).order(:nivel1, :nivel2, :nivel3, nivel4: :asc) }
 
   # Todas las categorias
   #CATEGORIAS  = self.all.map{|cat| I18n.transliterate(cat.nombre_categoria_taxonomica).gsub(' ','_').downcase.strip}.uniq

@@ -49,7 +49,10 @@ module AncestryPersonalizado
 
   # REVISADO: Devuelve los descendentes como active record
   def descendants
-    Especie.where("#{Especie.attribute_alias(:ancestry_ascendente_directo)} LIKE '%,?,%'", id).where.not(id: id)
+    Especie.where(
+      Especie.arel_table[Especie.attribute_alias(:ancestry_ascendente_directo)].
+        matches("%,#{id},%")
+    ).where.not(id: id)
   end
 
   def ancestor_ids
