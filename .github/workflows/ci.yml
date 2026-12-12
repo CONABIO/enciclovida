@@ -50,6 +50,9 @@ jobs:
 
   validate:
     needs: security
+    permissions:
+      contents: read
+      packages: write
     name: Validar imagen de produccion
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -131,3 +134,18 @@ jobs:
               puts "VALIDACION CORRECTA"
             '
 
+
+      - name: Autenticar en GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/security-rails81'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publicar imagen en GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/security-rails81'
+        run: |
+          IMAGE=ghcr.io/conabio/enciclovida
+          docker tag enciclovida:ci "$IMAGE:sha-$GITHUB_SHA"
+          docker push "$IMAGE:sha-$GITHUB_SHA"
