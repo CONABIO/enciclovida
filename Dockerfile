@@ -146,6 +146,8 @@ RUN rm -rf docker/build && \
       public/uploads \
       public/system \
       public/pdfs \
+      public/javascripts \
+      app/assets/javascripts/i18n \
       "${XDG_RUNTIME_DIR}" && \
     chown -R enciclovida:enciclovida \
       tmp log storage db/blurrily \
@@ -154,6 +156,8 @@ RUN rm -rf docker/build && \
       public/uploads \
       public/system \
       public/pdfs \
+      public/javascripts \
+      app/assets/javascripts/i18n \
       "${XDG_RUNTIME_DIR}" && \
     chmod 700 "${XDG_RUNTIME_DIR}"
 

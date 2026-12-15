@@ -131,6 +131,17 @@ jobs:
               abort "Eager load desactivado" unless Rails.application.config.eager_load
               abort "Assets compile activado" if Rails.application.config.assets.compile
 
+              I18n::JS.export
+
+              [
+                "public/javascripts/i18n.js",
+                "app/assets/javascripts/i18n/translations.js"
+              ].each do |archivo|
+                abort "Traduccion no generada: #{archivo}" unless File.size?(archivo)
+                abort "Traduccion sin permisos: #{archivo}" unless File.writable?(archivo)
+                puts "Traduccion validada: #{archivo}"
+              end
+
               puts "VALIDACION CORRECTA"
             '
 
