@@ -198,7 +198,9 @@ class Geoportal::Snib < GeoportalAbs
     end
 
     if resultados.length > 0
-      { estatus: true, resultados: resultados.map{ |r| {r.idnombrecatvalido => r.nregistros} }.reduce({}, :merge) }
+      { estatus: true, resultados: resultados.each_with_object({}) do |r, acumulado|
+          acumulado[r.idnombrecatvalido] = r.nregistros
+        end }
     else
       { estatus: false, msg: 'Sin resultados en esta región' }
     end
