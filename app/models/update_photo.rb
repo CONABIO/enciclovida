@@ -98,11 +98,9 @@ class UpdatePhoto
   end
 
   def self.consulta_api(url)
-    url_escape = URI::RFC2396_PARSER.escape(url)
-
     res = RestClient::Request.execute(
       method: :get,
-      url: url_escape,
+      url: url,
       headers: { accept: :json },
       verify_ssl: OpenSSL::SSL::VERIFY_PEER,
       ssl_ca_file: SSL_CA_FILE,
