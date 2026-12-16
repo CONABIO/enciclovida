@@ -17,7 +17,7 @@ class Api::Descripcion
 
   def self.clase_descripcion(descripcion)
     nombre = descripcion.to_s
-    permitidas = (DESCRIPCIONES_ES + DESCRIPCIONES_ES_CIENTIFICO).uniq
+    permitidas = (DESCRIPCIONES_ES + DESCRIPCIONES_ES_CIENTIFICO + %w(conabio_inat)).uniq
     raise ArgumentError, "Fuente no permitida" unless permitidas.include?(nombre)
     nombre_clase = nombre == 'iucn' ? 'Iucn' : nombre.camelize
     "Api::#{nombre_clase}".constantize

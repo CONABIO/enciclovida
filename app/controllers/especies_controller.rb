@@ -282,14 +282,21 @@ class EspeciesController < ApplicationController
   def fotos_referencia
     @fotos = []
 
-    JSON.parse(params['fotos']).each do |foto|
+    JSON.parse(params['fotos'].presence || '[]').each do |foto|
       f = foto['photo'].present? ? foto['photo'] : foto
       f_obj = Photo.new
       f_obj.native_page_url = f['native_page_url']
       f_obj.medium_url = f['medium_url']
       f_obj.large_url = f['large_url']
       f_obj.square_url = f['square_url']
-      attrib = f['attribution'].present? ? f['attribution'] : "#{f['native_realname']}, #{f['license'].match('/licenses\/(.*?)\/')[1].upcase}"
+      attrib = if f['attribution'].present?
+                 f['attribution']
+               else
+                 licencia = f['license'].to_s
+                 cc = licencia.match(%r{/licenses/(.*?)/})
+                 licencia = cc[1].upcase if cc
+                 [f['native_realname'], licencia].reject(&:blank?).join(', ')
+               end
       f_obj.attribution_txt = attrib
       f_obj.original_url = f['original_url']
       @fotos << f_obj
