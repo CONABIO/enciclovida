@@ -61,7 +61,7 @@ class UpdatePhoto
       nueva_img = img_naturalista(especie)
 
       if nueva_img == "sin imagen"
-        nueva_img = campo == :foto_principal ? " " : "/assets/app/peces/silueta.png"
+        nueva_img = campo == :foto_principal ? " " : "/imagenes/app/peces/silueta.png"
       end
     end
 

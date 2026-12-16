@@ -119,7 +119,7 @@ class EspeciesController < ApplicationController
         if p = @especie.proveedor
           fotos = p.fotos_naturalista
 
-          if fotos[:estatus] && fotos[:fotos].any?
+          if fotos && fotos[:estatus] && fotos[:fotos].present?
             @fotos = []
 
             fotos[:fotos].each do |f|

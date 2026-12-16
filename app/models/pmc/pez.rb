@@ -270,7 +270,7 @@ class Pmc::Pez < ActiveRecord::Base
     end
 
     # Asignar la silueta, el ultimo caso, ya que es una silueta general
-    self.imagen = '/assets/app/peces/silueta.png'
+    self.imagen = '/imagenes/app/peces/silueta.png'
     self.tipo_imagen = 4
   end
 

@@ -22,8 +22,8 @@
 
   <% if @descripcion.blank? %>
     <p class="nocontent meta">
-      <% if params[:from].present? %>
-        <% api = Api::Descripcion.clase_descripcion(params[:from]).new.nombre %>
+      <% if params[:from].present? && @api.present? %>
+        <% api = Api::Descripcion.clase_descripcion(@api).new.nombre %>
         <%= t :sin_descripcion_en_x_para_y, x: api, y: @especie.nombre_cientifico %>
       <% else %>
         <%= t :sin_descripcion_para_y, y: @especie.nombre_cientifico %>
@@ -36,7 +36,7 @@
 
     <%= raw @descripcion %>
     <% if @api == 'conabio' %>
-      <%= render file: "especies/descripciones/descripcion_catalogos" %>
+      <%= render template: "especies/descripciones/descripcion_catalogos" %>
     <% end %>
   <% end %>
 </div>

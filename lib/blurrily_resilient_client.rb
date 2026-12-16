@@ -14,14 +14,31 @@ class BlurrilyResilientClient < Blurrily::Client
     SocketError
   ].freeze
 
+  PROTOCOL_ERRORS = [
+    'Server disconnected',
+    'Server did not respect protocol',
+    'Unknown command'
+  ].freeze
+
   def initialize(options = {})
     super(options)
     @mutex = Mutex.new
+    @connection_pid = Process.pid
   end
 
   private
 
   def send_cmd_and_get_results(argv)
+    verificar_proceso
+
+    argv.each do |argumento|
+      if argumento.to_s.match?(/[\r\n\t]/)
+        return [] if argv.first == 'FIND'
+
+        raise ArgumentError, 'Invalid Blurrily protocol argument'
+      end
+    end
+
     @mutex.synchronize do
       intentos = 0
 
@@ -40,14 +57,12 @@ class BlurrilyResilientClient < Blurrily::Client
         raise
 
       rescue Blurrily::Client::Error => e
-        raise unless [
-          'Server disconnected',
-          'Server did not respect protocol'
-        ].include?(e.message)
-
         desconectar
 
-        if argv.first == 'FIND' && intentos.zero?
+        if PROTOCOL_ERRORS.include?(e.message) &&
+           argv.first == 'FIND' &&
+           intentos.zero?
+
           intentos += 1
           registrar_reconexion(e)
           retry
@@ -56,6 +71,14 @@ class BlurrilyResilientClient < Blurrily::Client
         raise
       end
     end
+  end
+
+  def verificar_proceso
+    return if @connection_pid == Process.pid
+
+    desconectar
+    @mutex = Mutex.new
+    @connection_pid = Process.pid
   end
 
   def desconectar
