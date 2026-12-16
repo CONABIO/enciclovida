@@ -101,12 +101,12 @@ class BusquedasController < ApplicationController
     end
 
     if params['fromShow']
-      # Se debe especificar el nombre del archivo completo ya q al ser una llamada ajax, pide el JS por default
-      render 'busquedas/clasificacion/por_clasificacion.erb', :layout => false, :locals => {conBuscador: false}
+      # Renderiza HTML sin layout para la llamada AJAX
+      render 'busquedas/clasificacion/por_clasificacion', formats: [:html], layout: false, locals: { conBuscador: false }
     else
       respond_to do |format|
         format.html { render 'busquedas/clasificacion/por_clasificacion', :locals => {conBuscador: true} }
-        format.json { render 'busquedas/clasificacion/por_clasificacion.js.erb' }
+        format.json { render 'busquedas/clasificacion/por_clasificacion', formats: [:js] }
       end
     end
 

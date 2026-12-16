@@ -35,7 +35,7 @@
 
 </head>
 <%= insertaGoogleAnalytics if Rails.env.production? %>
-<body class="index" style="background-image: url('/assets/portada/fondo.jpg');">
+<body class="index" style="background-image: url('<%= asset_path("portada/fondo.jpg") %>');">
 <%#= render :partial => 'shared_b4/ribbon', locals: {mensaje: "En mantenimiento<br> Algunas funciones no  están disponibles " } %>
 <header class="container-fluid">
 	<%= render :partial => 'shared_b4/brandBar' %>

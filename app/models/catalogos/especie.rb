@@ -94,7 +94,7 @@ class Especie < ActiveRecord::Base
   accepts_nested_attributes_for :nombres_regiones_bibliografias, :reject_if => :all_blank, :allow_destroy => true
 
   scope :caso_status, ->(status) { where(:estatus => status.to_i) }
-  scope :caso_nombre_comun_y_cientifico, ->(nombre) { patron = "%#{Especie.sanitize_sql_like(nombre.to_s)}%"; where("LOWER(#{Especie.table_name}.TaxonCompleto) LIKE LOWER(?) OR LOWER(#{Adicional.table_name}.nombres_comunes) LIKE LOWER(?)", patron, patron) }
+  scope :caso_nombre_comun_y_cientifico, ->(nombre) { patron = "%#{Especie.sanitize_sql_like(nombre.to_s)}%"; where("LOWER(CONVERT(#{Especie.table_name}.TaxonCompleto USING utf8mb4)) COLLATE utf8mb4_bin LIKE LOWER(?) OR LOWER(#{Adicional.table_name}.nombres_comunes) LIKE LOWER(?)", patron, patron) }
   # Select y joins basicos que contiene los campos a mostrar por ponNombreCientifico
   scope :datos_basicos, ->(attr_adicionales=[]) { select_basico(attr_adicionales).joins(:categoria_taxonomica, :adicional) }
   #Select para el Checklist
