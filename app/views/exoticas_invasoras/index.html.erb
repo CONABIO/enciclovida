@@ -28,7 +28,7 @@
           <%= exotica.especie.x_familia %>
         </td>
         <% @catalogos.each do |tipo, opciones| %>
-          <td><% exotica.catalogos_por_tipo(tipo).each do |catalogo| %><span class="badge badge-info"><%= catalogo.nombre %></span><br><% end %></td>
+          <td><% @catalogos_por_exotica.fetch(exotica.id).fetch(tipo, []).each do |catalogo| %><span class="badge badge-info"><%= catalogo.nombre %></span><br><% end %></td>
         <% end %>
      
         <td><% exotica.documentos.each do |documento| %><%= link_to documento.tipo_documento.nombre, documento.ruta, target: "_blank", rel: "noopener", class: "badge badge-info" %><% end %></td>

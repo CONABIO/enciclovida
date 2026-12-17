@@ -11,7 +11,7 @@ class ExoticasInvasorasController < ApplicationController
 
     @exoticas = ExoticaInvasora
       .joins(:especie)
-      .includes(:catalogos, :documentos, especie: :adicional)
+      .includes(:catalogos, documentos: :tipo_documento, especie: :adicional)
 
     if params[:especie_id].present?
       aplicar_busqueda
@@ -38,27 +38,62 @@ class ExoticasInvasorasController < ApplicationController
       .limit(POR_PAGINA)
       .offset((@pagina - 1) * POR_PAGINA)
 
-    @exoticas.each do |exotica|
-      exotica.especie.asigna_categorias
-    end
+    preparar_datos_publicos
   end
 
   def exportar
     @catalogos = ExoticaCatalogo.activos.where.not(tipo: "tipo_documento").group_by(&:tipo)
-    @exoticas = ExoticaInvasora.joins(:especie).includes(:catalogos, :documentos, especie: :adicional )
+    @exoticas = ExoticaInvasora.joins(:especie).includes(:catalogos, documentos: :tipo_documento, especie: :adicional)
     if params[:especie_id].present?
       aplicar_busqueda
     else
       aplicar_filtros_catalogos
     end
     @exoticas = @exoticas.distinct.order(created_at: :desc)
-    @exoticas.each { |exotica| exotica.especie.asigna_categorias }
+    preparar_datos_publicos
     respond_to do |format|
       format.xlsx
     end
   end
 
   private
+
+  # Prepara los datos del listado y del Excel sin consultas N+1.
+  def preparar_datos_publicos
+    @exoticas.load
+
+    especies = @exoticas.map(&:especie).uniq(&:id)
+    rutas = especies.to_h { |especie| [especie.id, especie.path_ids] }
+
+    ids_familia = CategoriaTaxonomica.all.select do |categoria|
+      I18n.transliterate(categoria.nombre_categoria_taxonomica)
+          .gsub(' ', '_').downcase == 'familia'
+    end.map(&:id)
+
+    familias = {}
+
+    rutas.values.flatten.uniq.each_slice(1000) do |ids|
+      Especie.where(id: ids, categoria_taxonomica_id: ids_familia)
+             .pluck(:id, :nombre).each do |id, nombre|
+        familias[id] = nombre
+      end
+    end
+
+    especies.each do |especie|
+      ids = rutas.fetch(especie.id).uniq.select { |id| familias.key?(id) }
+
+      if ids.size > 1
+        # Conserva el comportamiento original en casos ambiguos.
+        especie.asigna_categorias
+      else
+        especie.x_familia = familias[ids.first]
+      end
+    end
+
+    @catalogos_por_exotica = @exoticas.to_h do |exotica|
+      [exotica.id, exotica.catalogos.sort_by(&:id).group_by(&:tipo)]
+    end
+  end
 
   def aplicar_busqueda
     return if params[:especie_id].blank?

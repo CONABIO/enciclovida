@@ -190,7 +190,7 @@ wb.add_worksheet(name: "Especies Exóticas") do |sheet|
     ]
 
     @catalogos.each do |tipo, opciones|
-      nombres = exotica.catalogos_por_tipo(tipo).map(&:nombre).join(", ")
+      nombres = @catalogos_por_exotica.fetch(exotica.id).fetch(tipo, []).map(&:nombre).join(", ")
       row << nombres
     end
 
