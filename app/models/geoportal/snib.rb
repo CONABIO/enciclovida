@@ -1,3 +1,6 @@
+require 'digest'
+require 'fileutils'
+
 class Geoportal::Snib < GeoportalAbs
 
   self.table_name = 'snib'
@@ -14,7 +17,7 @@ class Geoportal::Snib < GeoportalAbs
   def especies
     tipo_region_a_llave_foranea
 
-    self.resp = Rails.cache.fetch("br_#{params[:tipo_region]}_#{params[:region_id]}", expires_in: DuracionCache.parse(CONFIG.cache.busquedas_region)) do
+    self.resp = fetch_cache_region("br_#{params[:tipo_region]}_#{params[:region_id]}") do
       consulta_especies_por_region
     end
   end
@@ -32,7 +35,7 @@ class Geoportal::Snib < GeoportalAbs
     if campo_tipo_region.present? && params[:region_id].present? 
       self.resp = consulta_ejemplares_por_region
     else  # Lo guarda en cache cuando no escogio una region en especifico
-      self.resp = Rails.cache.fetch("br_#{params[:catalogo_id]}_#{params[:tipo_region]}_#{params[:region_id]}", expires_in: DuracionCache.parse(CONFIG.cache.busquedas_region)) do
+      self.resp = fetch_cache_region("br_#{params[:catalogo_id]}_#{params[:tipo_region]}_#{params[:region_id]}") do
         consulta_ejemplares_por_region
       end
     end
@@ -101,7 +104,7 @@ class Geoportal::Snib < GeoportalAbs
 
     case params[:coleccion]
     when 'naturalista', 'snib'
-      colecciones = Rails.cache.fetch("br_#{params[:catalogo_id]}__")[:resultados].try(:keys)
+      colecciones = @registros_cache[:resultados].try(:keys)
       
       unless (colecciones & tipo_coleccion).any?
         # TODO: este if no tiene sentido de ir, es una aberracion hasta que sepamos modificar las apps
@@ -159,7 +162,7 @@ class Geoportal::Snib < GeoportalAbs
         self.registros = []
         
         (colecciones & tipo_coleccion).each do |col|
-          self.registros << Rails.cache.fetch("br_#{params[:catalogo_id]}__")[:resultados][col]
+          self.registros << @registros_cache[:resultados][col]
         end
         
         return self.resp = { estatus: true, registros: registros.flatten(1) }
@@ -179,7 +182,7 @@ class Geoportal::Snib < GeoportalAbs
     return unless resp[:estatus]
     return self.resp = { estatus: true } unless params[:coleccion]
 
-    colecciones = Rails.cache.fetch("br_#{params[:catalogo_id]}__")[:resultados].try(:keys)
+    colecciones = @registros_cache[:resultados].try(:keys)
     tipo = { 'naturalista' => COLECCION_NATURALISTA, 'snib' => COLECCION_SNIB }[params[:coleccion].to_s.downcase]
     existen = tipo.present? && (Array(colecciones) & tipo).any?
     self.resp = { estatus: existen }
@@ -187,6 +190,31 @@ class Geoportal::Snib < GeoportalAbs
 
 
   private
+
+  # Evita consultas simultaneas para generar la misma entrada de cache
+  def fetch_cache_region(clave)
+    resultado = Rails.cache.read(clave)
+    return resultado unless resultado.nil?
+
+    directorio = Pathname.new('/tmp/enciclovida_snib_locks')
+    FileUtils.mkdir_p(directorio)
+
+    indice = Digest::SHA256.hexdigest(clave)[0, 4]
+    ruta = directorio.join("#{indice}.lock")
+
+    File.open(ruta, File::RDWR | File::CREAT, 0600) do |archivo|
+      unless archivo.flock(File::LOCK_EX)
+        raise IOError, 'No se pudo adquirir el bloqueo de cache SNIB'
+      end
+
+      Rails.cache.fetch(
+        clave,
+        expires_in: DuracionCache.parse(CONFIG.cache.busquedas_region)
+      ) do
+        yield
+      end
+    end
+  end
 
   def consulta_especies_por_region
     resultados = Geoportal::Snib.select('idnombrecatvalido, COUNT(*) AS nregistros').group(:idnombrecatvalido).order('nregistros DESC')
@@ -197,10 +225,13 @@ class Geoportal::Snib < GeoportalAbs
       resultados = resultados.where(columna_region_segura.not_eq(nil))
     end
 
-    if resultados.length > 0
-      { estatus: true, resultados: resultados.each_with_object({}) do |r, acumulado|
-          acumulado[r.idnombrecatvalido] = r.nregistros
-        end }
+    conteos = resultados.pluck(
+      :idnombrecatvalido,
+      Arel.sql('COUNT(*) AS nregistros')
+    )
+
+    if conteos.any?
+      { estatus: true, resultados: conteos.to_h }
     else
       { estatus: false, msg: 'Sin resultados en esta región' }
     end
@@ -216,7 +247,8 @@ class Geoportal::Snib < GeoportalAbs
       resultados = resultados.where(columna_region_segura.not_eq(nil))
     end
 
-    return { estatus: false, msg: 'Sin resultados' } unless resultados.any?
+    resultados.load
+    return { estatus: false, msg: 'Sin resultados' } if resultados.empty?
     ejemplares = {}
 
     resultados.each do |r|
@@ -253,13 +285,19 @@ class Geoportal::Snib < GeoportalAbs
 
   # Validacion de los registros de la especie
   def valida_registros
-    # Vemos la existencia del cache la primera vez, en caso de no existir consultamos en vivo
-    ejemplares unless Rails.cache.exist?("br_#{params[:catalogo_id]}__")
-    
-    return self.resp = { estatus: false, msg: "No existe el cache: br_#{params[:catalogo_id]}__" } unless Rails.cache.exist?("br_#{params[:catalogo_id]}__")
-    return self.resp = { estatus: false, msg: "Respuesta erronea del cache: br_#{params[:catalogo_id]}__" } unless Rails.cache.fetch("br_#{params[:catalogo_id]}__")[:estatus]
+    clave = "br_#{params[:catalogo_id]}__"
+    @registros_cache = Rails.cache.read(clave)
+
+    if @registros_cache.nil?
+      ejemplares
+      @registros_cache = Rails.cache.read(clave)
+    end
+
+    return self.resp = { estatus: false, msg: "No existe el cache: #{clave}" } if @registros_cache.nil?
+    return self.resp = { estatus: false, msg: "Respuesta erronea del cache: #{clave}" } unless @registros_cache[:estatus]
+
     self.resp = { estatus: true }
-  end 
+  end
 
   # REVISADO: Crea o devuleve la capreta de los geodatos
   def carpeta_geodatos

@@ -447,7 +447,14 @@ class BusquedaRegion < Busqueda
     limit = (pagina*por_pagina)-1
 
     if tiene_filtros?
-      ids = taxones.map(&:catalogo_id) & resp[:resultados].keys
+      catalogo_id = Scat.arel_table[
+        Scat.attribute_alias(:catalogo_id)
+      ]
+
+      ids = taxones.pluck(
+        Especie.arel_table[Especie.primary_key],
+        catalogo_id.as('catalogo_id')
+      ).map(&:last) & resp[:resultados].keys
       idcats = ids.map{ |id| [id, resp[:resultados][id]] }.sort_by(&:last).reverse
     else  # es la primera pagina
       idcats = resp[:resultados].to_a
