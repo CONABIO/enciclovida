@@ -122,7 +122,7 @@ class Geoportal::Snib < GeoportalAbs
         ruta_archivo = ruta_geodatos(carpeta, nombre, params[:formato])
         
         # Si el archivo existe entonces ya no se consulta a la base ni se crea
-        unless File.exist?(ruta_archivo)
+        genera_geodato_con_bloqueo(ruta_archivo, ruta_archivo) do
           self.registros = Geoportal::Snib.where(idnombrecatvalido: params[:catalogo_id], tipocoleccion: tipo_coleccion)
           escribe_geodato(ruta_archivo, registros.to_json)
         end
@@ -134,7 +134,7 @@ class Geoportal::Snib < GeoportalAbs
         ruta_archivo = ruta_geodatos(carpeta, nombre, params[:formato])
         
         # Si el archivo existe entonces ya no se consulta a la base ni se crea
-        unless File.exist?(ruta_archivo)
+        genera_geodato_con_bloqueo(ruta_archivo, ruta_archivo) do
           self.registros = Geoportal::Snib.where(idnombrecatvalido: params[:catalogo_id], tipocoleccion: tipo_coleccion)
           to_kml
           escribe_geodato(ruta_archivo, kml)
@@ -147,8 +147,9 @@ class Geoportal::Snib < GeoportalAbs
         ruta_archivo = ruta_geodatos(carpeta, nombre, params[:formato])
 
         # Si el archivo existe entonces ya no se consulta a la base ni se crea
-        unless File.exist?(ruta_archivo)
-          ruta_kml = ruta_geodatos(carpeta, nombre, 'kml')
+        ruta_kml = ruta_geodatos(carpeta, nombre, 'kml')
+
+        genera_geodato_con_bloqueo(ruta_archivo, ruta_kml) do
           unless File.exist?(ruta_kml)
             self.registros = Geoportal::Snib.where(idnombrecatvalido: params[:catalogo_id], tipocoleccion: tipo_coleccion)
             to_kml
@@ -339,6 +340,35 @@ class Geoportal::Snib < GeoportalAbs
     end
 
     ruta
+  end
+
+  # Evita generar simultaneamente el mismo archivo geografico.
+  def genera_geodato_con_bloqueo(ruta_archivo, clave)
+    return if File.exist?(ruta_archivo)
+
+    base = Rails.root.join('public', 'geodatos').realpath
+    directorio = base.join('.locks')
+
+    asegura_directorio_geografico(directorio)
+
+    indice = Digest::SHA256.hexdigest(clave)[0, 4]
+    ruta_lock = directorio.join("#{indice}.lock")
+
+    File.open(
+      ruta_lock,
+      File::RDWR | File::CREAT | File::NOFOLLOW,
+      0600
+    ) do |archivo|
+      unless archivo.stat.file?
+        raise ArgumentError, 'Archivo de bloqueo invalido'
+      end
+
+      unless archivo.flock(File::LOCK_EX)
+        raise IOError, 'No se pudo adquirir el bloqueo de geodatos'
+      end
+
+      yield unless File.exist?(ruta_archivo)
+    end
   end
 
   def escribe_geodato(ruta, contenido)
