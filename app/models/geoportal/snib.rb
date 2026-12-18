@@ -247,13 +247,13 @@ class Geoportal::Snib < GeoportalAbs
       resultados = resultados.where(columna_region_segura.not_eq(nil))
     end
 
-    resultados.load
-    return { estatus: false, msg: 'Sin resultados' } if resultados.empty?
+    filas = resultados.pluck(:id, :latitud, :longitud, :tipocoleccion)
+    return { estatus: false, msg: 'Sin resultados' } if filas.empty?
     ejemplares = {}
 
-    resultados.each do |r|
-      ejemplares[r.tipocoleccion] = [] unless ejemplares[r.tipocoleccion].present?
-      ejemplares[r.tipocoleccion] << [r.longitud, r.latitud, r.id]
+    filas.each do |id, latitud, longitud, tipocoleccion|
+      ejemplares[tipocoleccion] ||= []
+      ejemplares[tipocoleccion] << [longitud, latitud, id]
     end
     
     { estatus: true, resultados: ejemplares } 
