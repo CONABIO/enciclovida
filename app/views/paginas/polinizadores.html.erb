@@ -4,8 +4,8 @@
 
   <script type="text/javascript" charset="utf-8" data-turbolinks-track="true">
       settings.cat = 0;
-      settings.url = "<%= request.url %>";
-      settings.url_original = "<%= request.url %>";
+      settings.url = <%= raw json_escape(request.url.to_json) %>;
+      settings.url_original = <%= raw json_escape(request.url.to_json) %>;
       settings.totales = <%= @totales %>;
 
       POR_CATEGORIA = <%=raw json_escape(@por_categoria.to_json) %>;

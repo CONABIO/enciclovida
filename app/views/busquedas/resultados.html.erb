@@ -10,8 +10,8 @@
       // El valor del offset, paginado, url inicial y la categoria en la que se encuentra
       settings.cat = 0;
       settings.offset = offset[0];
-      settings.url = "<%= request.url %>";
-      settings.url_original = "<%= request.url %>";
+      settings.url = <%= raw json_escape(request.url.to_json) %>;
+      settings.url_original = <%= raw json_escape(request.url.to_json) %>;
       settings.totales = <%= @totales %>;
       settings.nop = (settings.totales/10) + 1;
 
