@@ -178,8 +178,12 @@ class Geoportal::Snib < GeoportalAbs
     Rails.logger.debug "Guardo ejempalres con catalogo_id: #{params[:catalogo_id]}, colección: #{params[:coleccion]}"
   end
 
-  def tiene_registros?
-    valida_registros
+  def tiene_registros?(reutilizar_cache: false)
+    if reutilizar_cache && @registros_cache
+      self.resp = { estatus: !!@registros_cache[:estatus] }
+    else
+      valida_registros
+    end
     return unless resp[:estatus]
     return self.resp = { estatus: true } unless params[:coleccion]
 

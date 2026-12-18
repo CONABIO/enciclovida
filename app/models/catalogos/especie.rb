@@ -978,8 +978,8 @@ end
       geodatos[:snib_mapa_json] = "#{url}.json?coleccion=snib&formato=mapa-app"
     end
     
-    geo = Geoportal::Snib.new({ params: { catalogo_id: jres[:catalogo_id], coleccion: 'naturalista' } })
-    geo.tiene_registros?
+    geo.params[:coleccion] = 'naturalista'
+    geo.tiene_registros?(reutilizar_cache: true)
     
     if geo.resp[:estatus]
       geodatos[:cuales] << "naturalista"
